@@ -9,8 +9,7 @@ const columns = [
   {
     title: f.columns.product,
     links: [
-      { href: "/#how-it-works", label: f.links.howItWorks },
-      { href: "/auth?role=passenger", label: f.links.findRide },
+      { href: "/auth?role=rider", label: f.links.findRide },
       { href: "/auth?role=driver", label: f.links.offerSeat },
     ],
   },

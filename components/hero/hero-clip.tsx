@@ -61,7 +61,7 @@ function GateDolly() {
   const handoff = useTransform(p, [0.6, 0.82], [0, 1], { ease: easeIn });
 
   return (
-    <div ref={ref} className="relative h-[260svh] bg-background">
+    <div ref={ref} className="relative h-[200svh] bg-background">
       <div className="sticky top-[4.5rem] h-[calc(100svh-4.5rem)] overflow-hidden bg-asphalt">
         <motion.div
           className="absolute inset-0 origin-[60%_56%] will-change-transform"

@@ -39,6 +39,23 @@ export const en = {
     scroll: "Scroll",
     alt: "Early morning outside a university gate, a milestone stone on the red-earth verge.",
   },
+  choose: {
+    heading: "How are you going to campus?",
+    driver: {
+      label: "Driver",
+      title: "I have a bike",
+      body: "Post the trip you already make. A student pays a share of the petrol.",
+      cta: "Offer a ride",
+      alt: "A driver's hand holding a phone over a motorcycle tank, choosing between three coloured routes.",
+    },
+    rider: {
+      label: "Rider",
+      title: "I need a seat",
+      body: "Find a verified student already riding your way. Helmet included.",
+      cta: "Find a seat",
+      alt: "Two students on a motorcycle on a tree-lined road at sunrise.",
+    },
+  },
   roads: {
     heading: "The rider picks a road.",
     sub: "Three ways from Tadepalli to VIT-AP. Each gets its own colour on the map and its own stops.",
