@@ -11,6 +11,7 @@ import {
 } from "@/components/charts";
 import { Button } from "@/components/ui/button";
 import { BikeShot } from "@/components/sections/bike-shot";
+import { Rise } from "@/components/motion/reveal";
 import { t } from "@/lib/i18n";
 
 const dr = t.drivers;
@@ -31,7 +32,7 @@ export function DriverEarnings() {
       aria-labelledby="drivers-title"
       className="border-y-[3px] border-asphalt bg-sign px-4 py-16 text-asphalt sm:px-8 sm:py-24"
     >
-      <div className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-14">
+      <Rise className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-14">
         <div>
           <h2 id="drivers-title" className="text-[clamp(2.4rem,6vw,4.5rem)]">
             {dr.heading}
@@ -108,7 +109,7 @@ export function DriverEarnings() {
             <p className="mt-3 text-sm text-muted-foreground">{dr.chartNote}</p>
           </figure>
         </div>
-      </div>
+      </Rise>
     </section>
   );
 }
