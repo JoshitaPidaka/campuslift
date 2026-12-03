@@ -1,26 +1,298 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "maplibre-gl/dist/maplibre-gl.css";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * CampusLift world: station signage x milestone stones.
+ * Ground is painted concrete, plates are railway-sign yellow with black lettering,
+ * milestones are white stones with a yellow dome. Three signal colours mark routes.
+ * Components use these tokens or the shadcn semantic ones below. No raw hex in components.
+ */
+@theme {
+  /* Plates and ground */
+  --color-sign: #f7c600;          /* railway nameboard yellow */
+  --color-sign-deep: #d9a900;     /* pressed plate */
+  --color-asphalt: #141413;       /* lettering, borders, road */
+  --color-asphalt-2: #2a2a28;     /* raised black surfaces */
+  --color-concrete: #ecebe6;      /* page ground */
+  --color-stone: #fafaf7;         /* milestone white, raised surfaces */
+  --color-kerb: #d6d5ce;          /* hairlines on concrete */
+  --color-ink-muted: #565652;     /* secondary text, 6.1:1 on concrete */
+
+  /* Route signal colours (map and legends) */
+  --color-route-1: #f7c600;
+  --color-route-2: #1b5fd1;
+  --color-route-3: #138a4b;
+
+  /* Status: always with a word */
+  --color-go: #138a4b;
+  --color-wait: #a35f00;
+  --color-stop: #c8281e;
+
+  /* Departures board */
+  --color-board: #0e0e0d;
+  --color-led: #ffb000;
+  --color-led-dim: #5a3f00;
+
+  /* Type */
+  --font-sign: var(--font-anek), ui-sans-serif, system-ui, sans-serif;
+  --font-telugu: var(--font-anek-telugu), var(--font-anek), sans-serif;
+  --font-deva: var(--font-anek-deva), var(--font-anek), sans-serif;
+
+  /* Motion (Emil Kowalski curves) */
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out-strong: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  --shadow-plate: 0 1px 0 rgb(20 20 19 / 0.08), 0 10px 24px -14px rgb(20 20 19 / 0.45);
+  --shadow-sheet: 0 -1px 0 rgb(20 20 19 / 0.06), 0 -18px 40px -20px rgb(20 20 19 / 0.35);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-sign);
+  --font-heading: var(--font-sign);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --radius-sm: calc(var(--radius) * 0.5);
+  --radius-md: calc(var(--radius) * 0.75);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.5);
+  --radius-2xl: calc(var(--radius) * 2);
+  --radius-3xl: calc(var(--radius) * 3);
+  --radius-4xl: calc(var(--radius) * 4);
+
+  /* bklit charts */
+  --color-chart-line-primary: var(--chart-line-primary);
+  --color-chart-line-secondary: var(--chart-line-secondary);
+  --color-chart-tooltip-background: var(--chart-tooltip-background);
+  --color-chart-tooltip-foreground: var(--chart-tooltip-foreground);
+  --color-chart-tooltip-muted: var(--chart-tooltip-muted);
+  --color-chart-label: var(--chart-label);
+  --color-chart-grid: var(--chart-grid);
+  --color-chart-crosshair: var(--chart-crosshair);
+  --color-chart-foreground-muted: var(--chart-foreground-muted);
+  --color-chart-foreground: var(--chart-foreground);
+  --color-chart-background: var(--chart-background);
+  --color-chart-negative: var(--chart-negative);
+  --color-chart-positive: var(--chart-positive);
+  --color-chart-marker-background: var(--chart-marker-background);
+  --color-chart-marker-border: var(--chart-marker-border);
+  --color-chart-marker-foreground: var(--chart-marker-foreground);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+:root {
+  --radius: 0.375rem; /* enamel plate corners, not app pills */
+
+  --background: var(--color-concrete);
+  --foreground: var(--color-asphalt);
+  --card: var(--color-stone);
+  --card-foreground: var(--color-asphalt);
+  --popover: var(--color-stone);
+  --popover-foreground: var(--color-asphalt);
+  --primary: var(--color-sign);
+  --primary-foreground: var(--color-asphalt);
+  --secondary: var(--color-asphalt);
+  --secondary-foreground: var(--color-stone);
+  --muted: var(--color-kerb);
+  --muted-foreground: var(--color-ink-muted);
+  --accent: var(--color-kerb);
+  --accent-foreground: var(--color-asphalt);
+  --destructive: var(--color-stop);
+  --border: var(--color-kerb);
+  --input: var(--color-asphalt);
+  --ring: var(--color-route-2);
+
+  --chart-1: var(--color-asphalt);
+  --chart-2: var(--color-sign);
+  --chart-3: var(--color-route-2);
+  --chart-4: var(--color-route-3);
+  --chart-5: var(--color-ink-muted);
+
+  --chart-positive: var(--color-go);
+  --chart-negative: var(--color-stop);
+  --chart-background: var(--color-stone);
+  --chart-foreground: var(--color-asphalt);
+  --chart-foreground-muted: var(--color-ink-muted);
+  --chart-line-primary: var(--color-asphalt);
+  --chart-line-secondary: var(--color-sign);
+  --chart-crosshair: var(--color-asphalt);
+  --chart-grid: var(--color-kerb);
+  --chart-brush-border: var(--color-kerb);
+  --chart-tooltip-background: var(--color-asphalt);
+  --chart-tooltip-foreground: var(--color-stone);
+  --chart-tooltip-muted: var(--color-kerb);
+  --chart-marker-background: var(--color-stone);
+  --chart-marker-border: var(--color-kerb);
+  --chart-marker-foreground: var(--color-asphalt);
+  --chart-label: var(--color-ink-muted);
+  --chart-scale-mix: var(--color-stone);
+  --chart-scale-01: var(--color-kerb);
+  --chart-scale-02: color-mix(in oklab, var(--chart-1) 35%, var(--chart-scale-mix));
+  --chart-scale-03: color-mix(in oklab, var(--chart-1) 55%, var(--chart-scale-mix));
+  --chart-scale-04: color-mix(in oklab, var(--chart-1) 78%, var(--chart-scale-mix));
+  --chart-scale-05: var(--chart-1);
+  --chart-scale-pattern-color: var(--color-stone);
+  --chart-indicator-color: var(--color-asphalt);
+  --chart-indicator-secondary-color: var(--color-kerb);
+  --chart-marker-badge-background: var(--color-asphalt);
+  --chart-marker-badge-foreground: var(--color-stone);
+  --chart-segment-background: rgb(20 20 19 / 0.05);
+  --chart-segment-line: rgb(20 20 19 / 0.25);
+}
+
+/* Night at the station: same plates, asphalt ground. */
+.dark {
+  --background: var(--color-asphalt);
+  --foreground: var(--color-stone);
+  --card: var(--color-asphalt-2);
+  --card-foreground: var(--color-stone);
+  --popover: var(--color-asphalt-2);
+  --popover-foreground: var(--color-stone);
+  --secondary: var(--color-stone);
+  --secondary-foreground: var(--color-asphalt);
+  --muted: var(--color-asphalt-2);
+  --muted-foreground: #b9b8b1;
+  --accent: var(--color-asphalt-2);
+  --accent-foreground: var(--color-stone);
+  --border: #3a3a37;
+  --input: var(--color-stone);
+  --ring: var(--color-sign);
+  --chart-1: var(--color-stone);
+  --chart-background: var(--color-asphalt-2);
+  --chart-foreground: var(--color-stone);
+  --chart-line-primary: var(--color-stone);
+  --chart-grid: #3a3a37;
+  --chart-tooltip-background: var(--color-stone);
+  --chart-tooltip-foreground: var(--color-asphalt);
+  --chart-label: #b9b8b1;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    -webkit-tap-highlight-color: transparent;
+    scrollbar-color: var(--color-asphalt) var(--color-concrete);
+  }
+  body {
+    @apply bg-background text-foreground text-[1.0625rem] leading-relaxed;
+    font-feature-settings: "tnum" 0;
+  }
+  h1, h2, h3 {
+    font-family: var(--font-sign);
+    font-stretch: 75%;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 0.95;
+    text-wrap: balance;
+    text-transform: uppercase;
+  }
+  ::selection {
+    background: var(--color-sign);
+    color: var(--color-asphalt);
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-route-2);
+    outline-offset: 3px;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  input {
+    caret-color: var(--color-route-2);
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer utilities {
+  /* Condensed sign lettering for labels, ETAs and fares */
+  .sign {
+    font-family: var(--font-sign);
+    font-stretch: 75%;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.01em;
+  }
+  .figures {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+  }
+}
+
+/* Lenis smooth scroll */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+.lenis:not(.lenis-autoToggle).lenis-stopped {
+  overflow: clip;
+}
+.lenis [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
+/* Rider's tap on the road when placing a stop */
+@keyframes cl-tap {
+  from { transform: scale(0.4); opacity: 0.9; }
+  to { transform: scale(2.6); opacity: 0; }
+}
+.cl-tap {
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  border: 3px solid var(--color-asphalt);
+  background: color-mix(in oklab, var(--color-sign) 60%, transparent);
+  animation: cl-tap 650ms var(--ease-out-strong) forwards;
+  pointer-events: none;
+}
+
+/* Scroll cue on the opener */
+@keyframes cl-cue {
+  0% { transform: scaleY(0); opacity: 1; }
+  60% { transform: scaleY(1); opacity: 1; }
+  100% { transform: scaleY(1); opacity: 0; }
+}
+
+/* MapLibre attribution, themed */
+.maplibregl-ctrl-attrib {
+  font-family: var(--font-sign);
+  font-size: 11px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
