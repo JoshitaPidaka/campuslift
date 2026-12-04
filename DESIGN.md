@@ -1,3 +1,10 @@
+> **Current palette and type (supersedes the yellow/black station-sign colours below).**
+> One dark theme. Midnight Navy `#131a2c` ground (~45%), Espresso `#3b2a22` surfaces and footer (~20%),
+> Warm Porcelain `#f4eee7` text and light plates (~15%), Mauve `#b48fa8` for actions (~12%),
+> Smoky Blue `#7389ab` for focus rings, progress and small labels (~8%). Font: Manrope (400 to 800),
+> sentence case, tight tracking on headings; Anek Telugu/Devanagari only for those scripts.
+> Legacy token names (`sign`, `asphalt`, `stone`, `kerb`) are mapped onto this palette in `app/globals.css`.
+
 ---
 name: CampusLift
 description: Station signage meets roadside milestones. Book a seat like reading a nameboard.

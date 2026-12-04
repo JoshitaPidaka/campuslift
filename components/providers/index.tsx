@@ -9,7 +9,7 @@ import { SmoothScroll } from "./smooth-scroll";
 
 export function Providers({ children }: { children: ReactNode }) {
   return (
-    <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
+    <ThemeProvider attribute="class" defaultTheme="dark" forcedTheme="dark" disableTransitionOnChange>
       {/* reducedMotion="user" makes every Motion animation respect the OS setting */}
       <MotionConfig reducedMotion="user" transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}>
         <TooltipProvider delayDuration={250}>

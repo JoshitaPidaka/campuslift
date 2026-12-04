@@ -6,26 +6,37 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * CampusLift world: station signage x milestone stones.
- * Ground is painted concrete, plates are railway-sign yellow with black lettering,
- * milestones are white stones with a yellow dome. Three signal colours mark routes.
- * Components use these tokens or the shadcn semantic ones below. No raw hex in components.
+ * CampusLift palette, by share of the screen:
+ *   45% Midnight Navy (ground)   20% Espresso (surfaces, footer)   15% Warm Porcelain (text, light plates)
+ *   12% Mauve (actions)           8% Smoky Blue (focus, progress, small accents)
+ * Legacy token names (sign, asphalt, stone...) are kept and mapped onto the palette so older
+ * components follow it. New work should use the palette names.
  */
 @theme {
-  /* Plates and ground */
-  --color-sign: #f7c600;          /* railway nameboard yellow */
-  --color-sign-deep: #d9a900;     /* pressed plate */
-  --color-asphalt: #141413;       /* lettering, borders, road */
-  --color-asphalt-2: #2a2a28;     /* raised black surfaces */
-  --color-concrete: #ecebe6;      /* page ground */
-  --color-stone: #fafaf7;         /* milestone white, raised surfaces */
-  --color-kerb: #d6d5ce;          /* hairlines on concrete */
-  --color-ink-muted: #565652;     /* secondary text, 6.1:1 on concrete */
+  --color-navy: #131a2c;
+  --color-navy-2: #1c2540;
+  --color-navy-3: #2a3453;
+  --color-espresso: #3b2a22;
+  --color-espresso-2: #4b372d;
+  --color-porcelain: #f4eee7;
+  --color-mauve: #b48fa8;
+  --color-mauve-deep: #9c7691;
+  --color-smoky: #7389ab;
+
+  /* Legacy names, mapped */
+  --color-sign: #b48fa8;
+  --color-sign-deep: #9c7691;
+  --color-asphalt: #131a2c;
+  --color-asphalt-2: #1c2540;
+  --color-concrete: #f4eee7;
+  --color-stone: #f4eee7;
+  --color-kerb: #2a3453;
+  --color-ink-muted: #bcb5b0;
 
   /* Route signal colours (map and legends) */
-  --color-route-1: #f7c600;
-  --color-route-2: #1b5fd1;
-  --color-route-3: #138a4b;
+  --color-route-1: #b48fa8;
+  --color-route-2: #7389ab;
+  --color-route-3: #8fae9a;
 
   /* Status: always with a word */
   --color-go: #138a4b;
@@ -38,17 +49,17 @@
   --color-led-dim: #5a3f00;
 
   /* Type */
-  --font-sign: var(--font-anek), ui-sans-serif, system-ui, sans-serif;
-  --font-telugu: var(--font-anek-telugu), var(--font-anek), sans-serif;
-  --font-deva: var(--font-anek-deva), var(--font-anek), sans-serif;
+  --font-sign: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-telugu: var(--font-anek-telugu), var(--font-manrope), sans-serif;
+  --font-deva: var(--font-anek-deva), var(--font-manrope), sans-serif;
 
   /* Motion (Emil Kowalski curves) */
   --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out-strong: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 
-  --shadow-plate: 0 1px 0 rgb(20 20 19 / 0.08), 0 10px 24px -14px rgb(20 20 19 / 0.45);
-  --shadow-sheet: 0 -1px 0 rgb(20 20 19 / 0.06), 0 -18px 40px -20px rgb(20 20 19 / 0.35);
+  --shadow-plate: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 24px 48px -24px rgb(5 8 16 / 0.7);
+  --shadow-sheet: 0 -18px 40px -20px rgb(5 8 16 / 0.6);
 }
 
 @theme inline {
@@ -106,26 +117,26 @@
 }
 
 :root {
-  --radius: 0.375rem; /* enamel plate corners, not app pills */
+  --radius: 1rem;
 
-  --background: var(--color-concrete);
-  --foreground: var(--color-asphalt);
-  --card: var(--color-stone);
-  --card-foreground: var(--color-asphalt);
-  --popover: var(--color-stone);
-  --popover-foreground: var(--color-asphalt);
-  --primary: var(--color-sign);
-  --primary-foreground: var(--color-asphalt);
-  --secondary: var(--color-asphalt);
-  --secondary-foreground: var(--color-stone);
-  --muted: var(--color-kerb);
+  --background: var(--color-navy);
+  --foreground: var(--color-porcelain);
+  --card: var(--color-espresso);
+  --card-foreground: var(--color-porcelain);
+  --popover: var(--color-navy-2);
+  --popover-foreground: var(--color-porcelain);
+  --primary: var(--color-mauve);
+  --primary-foreground: var(--color-navy);
+  --secondary: var(--color-espresso);
+  --secondary-foreground: var(--color-porcelain);
+  --muted: var(--color-navy-2);
   --muted-foreground: var(--color-ink-muted);
-  --accent: var(--color-kerb);
-  --accent-foreground: var(--color-asphalt);
-  --destructive: var(--color-stop);
-  --border: var(--color-kerb);
-  --input: var(--color-asphalt);
-  --ring: var(--color-route-2);
+  --accent: var(--color-navy-2);
+  --accent-foreground: var(--color-porcelain);
+  --destructive: #e0675c;
+  --border: var(--color-navy-3);
+  --input: #3a4566;
+  --ring: var(--color-smoky);
 
   --chart-1: var(--color-asphalt);
   --chart-2: var(--color-sign);
@@ -165,32 +176,7 @@
   --chart-segment-line: rgb(20 20 19 / 0.25);
 }
 
-/* Night at the station: same plates, asphalt ground. */
-.dark {
-  --background: var(--color-asphalt);
-  --foreground: var(--color-stone);
-  --card: var(--color-asphalt-2);
-  --card-foreground: var(--color-stone);
-  --popover: var(--color-asphalt-2);
-  --popover-foreground: var(--color-stone);
-  --secondary: var(--color-stone);
-  --secondary-foreground: var(--color-asphalt);
-  --muted: var(--color-asphalt-2);
-  --muted-foreground: #b9b8b1;
-  --accent: var(--color-asphalt-2);
-  --accent-foreground: var(--color-stone);
-  --border: #3a3a37;
-  --input: var(--color-stone);
-  --ring: var(--color-sign);
-  --chart-1: var(--color-stone);
-  --chart-background: var(--color-asphalt-2);
-  --chart-foreground: var(--color-stone);
-  --chart-line-primary: var(--color-stone);
-  --chart-grid: #3a3a37;
-  --chart-tooltip-background: var(--color-stone);
-  --chart-tooltip-foreground: var(--color-asphalt);
-  --chart-label: #b9b8b1;
-}
+/* One theme: the palette is already dark. */
 
 @layer base {
   * {
@@ -199,7 +185,7 @@
   html {
     @apply font-sans;
     -webkit-tap-highlight-color: transparent;
-    scrollbar-color: var(--color-asphalt) var(--color-concrete);
+    scrollbar-color: var(--color-navy-3) var(--color-navy);
   }
   body {
     @apply bg-background text-foreground text-[1.0625rem] leading-relaxed;
@@ -207,19 +193,17 @@
   }
   h1, h2, h3 {
     font-family: var(--font-sign);
-    font-stretch: 75%;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-    line-height: 0.95;
+    font-weight: 800;
+    letter-spacing: -0.035em;
+    line-height: 1.02;
     text-wrap: balance;
-    text-transform: uppercase;
   }
   ::selection {
-    background: var(--color-sign);
-    color: var(--color-asphalt);
+    background: var(--color-mauve);
+    color: var(--color-navy);
   }
   :focus-visible {
-    outline: 3px solid var(--color-route-2);
+    outline: 2px solid var(--color-smoky);
     outline-offset: 3px;
   }
   button:not(:disabled),
@@ -227,18 +211,16 @@
     cursor: pointer;
   }
   input {
-    caret-color: var(--color-route-2);
+    caret-color: var(--color-mauve);
   }
 }
 
 @layer utilities {
-  /* Condensed sign lettering for labels, ETAs and fares */
+  /* Display lettering for titles, labels, ETAs and fares */
   .sign {
     font-family: var(--font-sign);
-    font-stretch: 75%;
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.01em;
+    letter-spacing: -0.02em;
   }
   .figures {
     font-variant-numeric: tabular-nums;

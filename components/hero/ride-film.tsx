@@ -122,11 +122,11 @@ export function RideFilm() {
       className="relative bg-background"
       style={{ height: reduce ? "calc(100svh - 4.5rem)" : "560svh" }}
     >
-      <div className="sticky top-[4.5rem] h-[calc(100svh-4.5rem)] overflow-hidden bg-[#2b2624]">
+      <div className="sticky top-[4.5rem] h-[calc(100svh-4.5rem)] overflow-hidden bg-espresso">
         <canvas ref={canvas} aria-hidden="true" className="absolute inset-0 size-full" />
 
         {/* Soft grade: keeps the road dark enough for light type on phones */}
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-t from-asphalt/55 via-transparent to-transparent md:from-asphalt/25" />
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-t from-navy/60 via-transparent to-transparent md:from-navy/30" />
 
         {!reduce && (
           <>
@@ -137,13 +137,13 @@ export function RideFilm() {
 
         {/* Title lands on the empty wall, letter by letter */}
         <div className="pointer-events-none absolute inset-x-0 top-[16%] flex flex-col items-center px-4 md:top-[20%]">
-          <p aria-hidden="true" className="sign flex text-[clamp(4.2rem,15vw,13.5rem)] leading-[0.85] text-asphalt">
+          <p aria-hidden="true" className="flex text-[clamp(3.2rem,11.5vw,10.5rem)] leading-[0.9] font-extrabold tracking-[-0.055em] text-navy">
             {TITLE.split("").map((ch, i) => (
               <Letter key={i} ch={ch} i={i} progress={p} reduce={reduce} />
             ))}
           </p>
           <motion.p
-            className="sign mt-4 text-center text-[clamp(1.1rem,2.2vw,1.6rem)] text-asphalt/85"
+            className="mt-5 text-center text-[clamp(1rem,1.8vw,1.35rem)] font-medium tracking-[-0.01em] text-navy/80"
             style={reduce ? undefined : { opacity: tagline, y: taglineY }}
           >
             {t.film.tagline}
@@ -154,20 +154,20 @@ export function RideFilm() {
           <>
             <motion.div
               aria-hidden="true"
-              className="sign absolute bottom-8 left-1/2 flex -translate-x-1/2 flex-col items-center gap-2 text-sm tracking-[0.2em] text-stone"
+              className="absolute bottom-8 left-1/2 flex -translate-x-1/2 flex-col items-center gap-2 text-xs font-semibold tracking-[0.25em] text-porcelain uppercase"
               style={{ opacity: cue }}
             >
               {t.film.scroll}
-              <span className="block h-10 w-[2px] origin-top animate-[cl-cue_1.6s_var(--ease-in-out-strong)_infinite] bg-stone" />
+              <span className="block h-10 w-[2px] origin-top animate-[cl-cue_1.6s_var(--ease-in-out-strong)_infinite] bg-porcelain" />
             </motion.div>
 
             {/* Route-line progress: one stone per shot, the title is the destination */}
-            <div aria-hidden="true" className="absolute inset-x-4 bottom-3 h-[3px] rounded-full bg-stone/25 sm:inset-x-8">
-              <motion.div className="h-full origin-left rounded-full bg-sign" style={{ scaleX: bar }} />
+            <div aria-hidden="true" className="absolute inset-x-4 bottom-3 h-[3px] rounded-full bg-porcelain/20 sm:inset-x-8">
+              <motion.div className="h-full origin-left rounded-full bg-mauve" style={{ scaleX: bar }} />
               {[0, T.b[0] / T.out[0], T.title / T.out[0]].map((x) => (
                 <span
                   key={x}
-                  className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-asphalt bg-sign"
+                  className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-navy bg-smoky"
                   style={{ left: `${x * 100}%` }}
                 />
               ))}
@@ -194,7 +194,7 @@ function FilmLine({ progress, side = "right", children }: { progress: MotionValu
     <motion.p
       aria-hidden="true"
       className={cn(
-        "sign pointer-events-none absolute inset-x-4 bottom-[16%] max-w-[13ch] text-[clamp(2.4rem,6vw,5.5rem)] leading-[0.9] text-stone drop-shadow-[0_2px_16px_rgb(20_20_19/0.5)] md:inset-x-auto md:top-[12%] md:bottom-auto md:text-asphalt md:drop-shadow-none",
+        "pointer-events-none absolute inset-x-4 bottom-[16%] max-w-[15ch] text-[clamp(2rem,4.6vw,4.2rem)] leading-[1.02] font-extrabold tracking-[-0.045em] text-porcelain drop-shadow-[0_2px_16px_rgb(19_26_44/0.6)] md:inset-x-auto md:top-[12%] md:bottom-auto md:text-navy md:drop-shadow-none",
         side === "right" ? "md:right-[7%] md:text-right" : "md:left-[7%]",
       )}
       style={{ opacity: progress, y, filter: blur }}

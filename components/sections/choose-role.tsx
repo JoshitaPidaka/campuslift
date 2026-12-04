@@ -12,8 +12,8 @@ import { cn } from "@/lib/utils";
 const c = t.choose;
 
 const options = [
-  { key: "driver", copy: c.driver, img: stills.phone.src, focus: "35% 50%", href: "/auth?role=driver", plate: "bg-sign text-asphalt" },
-  { key: "rider", copy: c.rider, img: "/media/ride-b/0010.webp", focus: "40% 50%", href: "/auth?role=rider", plate: "bg-stone text-asphalt" },
+  { key: "driver", copy: c.driver, img: stills.phone.src, focus: "35% 50%", href: "/auth?role=driver", plate: "bg-mauve text-navy" },
+  { key: "rider", copy: c.rider, img: "/media/ride-b/0010.webp", focus: "40% 50%", href: "/auth?role=rider", plate: "bg-smoky text-navy" },
 ] as const;
 
 const list: Variants = { hidden: {}, shown: { transition: { staggerChildren: 0.12, delayChildren: 0.1 } } };
@@ -40,7 +40,7 @@ export function ChooseRole() {
         whileInView="shown"
         viewport={{ once: true, amount: 0.35 }}
       >
-        <motion.h1 id="choose-title" variants={item} className="text-center text-[clamp(2.2rem,5vw,4rem)]">
+        <motion.h1 id="choose-title" variants={item} className="text-center text-[clamp(2rem,4.4vw,3.6rem)]">
           {c.heading}
         </motion.h1>
 
@@ -49,7 +49,7 @@ export function ChooseRole() {
             <motion.li key={o.key} variants={item}>
               <Link
                 href={o.href}
-                className="group relative flex aspect-[4/3] md:aspect-[4/5] max-h-[62svh] w-full flex-col justify-end overflow-hidden rounded-md border-[3px] border-asphalt bg-asphalt text-stone shadow-[5px_5px_0_var(--color-asphalt)] transition-[transform,box-shadow] duration-300 ease-out-strong hover:-translate-y-1 hover:shadow-[5px_9px_0_var(--color-asphalt)] active:translate-y-0 active:scale-[0.99] active:shadow-[3px_3px_0_var(--color-asphalt)]"
+                className="group relative flex aspect-[4/3] md:aspect-[4/5] max-h-[62svh] w-full flex-col justify-end overflow-hidden rounded-[1.75rem] border border-porcelain/10 bg-espresso text-porcelain shadow-plate transition-[transform,border-color] duration-500 ease-out-strong hover:-translate-y-1.5 hover:border-porcelain/25 active:translate-y-0 active:scale-[0.99]"
               >
                 <Image
                   src={o.img}
@@ -59,16 +59,16 @@ export function ChooseRole() {
                   style={{ objectPosition: o.focus }}
                   className="object-cover transition-transform duration-[900ms] ease-out-strong group-hover:scale-[1.05]"
                 />
-                <span aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-asphalt/95 via-asphalt/35 to-transparent" />
+                <span aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-navy via-navy/40 to-transparent" />
 
-                <span className={cn("sign absolute top-4 left-4 rounded-[4px] border-2 border-asphalt px-3 py-1 text-xl shadow-[0_3px_0_var(--color-asphalt)]", o.plate)}>
+                <span className={cn("absolute top-5 left-5 rounded-full px-3.5 py-1 text-sm font-bold tracking-[0.04em]", o.plate)}>
                   {o.copy.label}
                 </span>
 
-                <span className="relative block p-5 sm:p-7">
-                  <span className="sign block text-[clamp(2rem,4vw,3.25rem)] leading-[0.95]">{o.copy.title}</span>
-                  <span className="mt-2 block max-w-[34ch] text-stone/85">{o.copy.body}</span>
-                  <span className="sign mt-5 inline-flex min-h-12 items-center gap-2 rounded-md border-2 border-asphalt bg-sign px-5 text-lg text-asphalt shadow-[3px_3px_0_var(--color-asphalt)]">
+                <span className="relative block p-6 sm:p-8">
+                  <span className="block text-[clamp(1.75rem,3.2vw,2.75rem)] leading-[1.05] font-extrabold tracking-[-0.04em]">{o.copy.title}</span>
+                  <span className="mt-2 block max-w-[34ch] text-porcelain/80">{o.copy.body}</span>
+                  <span className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-full bg-mauve px-5 text-[0.95rem] font-semibold text-navy transition-colors duration-300 group-hover:bg-porcelain">
                     {o.copy.cta}
                     <ArrowRight aria-hidden="true" className="size-5 transition-transform duration-300 ease-out-strong group-hover:translate-x-1" />
                   </span>
