@@ -30,6 +30,7 @@ export function ChooseRole() {
   const reduce = useReducedMotion();
   return (
     <section
+      id="choose"
       aria-labelledby="choose-title"
       className="relative -mt-[50svh] flex min-h-[calc(100svh-4.5rem)] flex-col justify-center px-4 py-10 sm:px-8"
     >

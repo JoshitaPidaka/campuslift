@@ -8,6 +8,7 @@ import {
   useTransform,
   type MotionValue,
 } from "motion/react";
+import { ArrowDown } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { rideShots, type FrameSequence } from "@/data/media";
 import { t } from "@/lib/i18n";
@@ -31,6 +32,8 @@ const T = {
 } as const;
 
 const TITLE = "CampusLift";
+/** Where the generator's corner mark sits in every frame (fraction of frame width and height). The Skip button sits on it. */
+const MARK = { x: 0.906, y: 0.833 };
 const [SHOT_A, SHOT_B] = rideShots;
 const frameSrc = (s: FrameSequence, i: number) => `/media/${s.name}/${String(i + 1).padStart(4, "0")}.webp`;
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -43,6 +46,7 @@ export function RideFilm() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const frames = useRef<HTMLImageElement[][]>([[], []]);
   const pending = useRef(0);
+  const skip = useRef<HTMLAnchorElement>(null);
   const reduce = !!useReducedMotion();
   const p = useSmoothProgress(ref);
 
@@ -57,6 +61,7 @@ export function RideFilm() {
     const mix = reduce ? 1 : smooth(range(v, T.mix));
     if (mix < 1) paint(ctx, c, nearest(frames.current[0], ia), SHOT_A.focusX, 1);
     if (mix > 0) paint(ctx, c, nearest(frames.current[1], ib), SHOT_B.focusX, mix);
+    placeSkip(skip.current, c, mix);
   };
   const schedule = () => {
     if (!pending.current) pending.current = requestAnimationFrame(draw);
@@ -114,6 +119,7 @@ export function RideFilm() {
   const cue = useTransform(p, [0, 0.04], [1, 0]);
   const bar = useTransform(p, [0, T.out[0]], [0, 1]);
   const handoff = useTransform(p, [...T.out], [0, 1], { ease: easeIn });
+  const skipOpacity = useTransform(p, [0.8, 0.86], [1, 0]);
 
   return (
     <section
@@ -124,6 +130,17 @@ export function RideFilm() {
     >
       <div className="sticky top-[4.5rem] h-[calc(100svh-4.5rem)] overflow-hidden bg-espresso">
         <canvas ref={canvas} aria-hidden="true" className="absolute inset-0 size-full" />
+
+        {/* Skip control, positioned over the generator's corner mark by placeSkip() */}
+        <motion.a
+          ref={skip}
+          href="#choose"
+          className="absolute z-20 inline-flex min-h-11 -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 rounded-full border border-porcelain/25 bg-navy/75 px-4 text-sm font-semibold text-porcelain backdrop-blur-md transition-[background-color,border-color] duration-200 hover:border-porcelain/50 hover:bg-navy/90"
+          style={{ left: "auto", right: "1rem", bottom: "1.5rem", opacity: reduce ? 1 : skipOpacity }}
+        >
+          {t.film.skip}
+          <ArrowDown aria-hidden="true" className="size-4" />
+        </motion.a>
 
         {/* Soft grade: keeps the road dark enough for light type on phones */}
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-t from-navy/60 via-transparent to-transparent md:from-navy/30" />
@@ -225,6 +242,45 @@ function nearest(list: HTMLImageElement[], i: number) {
     if (hi?.complete && hi.naturalWidth) return hi;
   }
   return undefined;
+}
+
+/** Same cover-fit maths as paint(), in CSS pixels: where a point of the frame lands on screen. */
+function frameToScreen(c: HTMLCanvasElement, focusX: number, fx: number, fy: number) {
+  const w = c.clientWidth;
+  const h = c.clientHeight;
+  const s = Math.max(w / 1600, h / 900);
+  const dw = 1600 * s;
+  const dh = 900 * s;
+  const x0 = Math.min(0, Math.max(w - dw, w / 2 - focusX * dw));
+  return { x: x0 + fx * dw, y: (h - dh) / 2 + fy * dh, w, h, dw };
+}
+
+/** Keep the Skip button sitting on the corner mark while the crop changes between shots and window sizes. */
+function placeSkip(el: HTMLAnchorElement | null, c: HTMLCanvasElement, mix: number) {
+  if (!el) return;
+  const a = frameToScreen(c, SHOT_A.focusX, MARK.x, MARK.y);
+  const b = frameToScreen(c, SHOT_B.focusX, MARK.x, MARK.y);
+  const x = a.x + (b.x - a.x) * mix;
+  const y = a.y + (b.y - a.y) * mix;
+  // The mark is about 1/26 of the frame width; keep the button taller than it so no point shows.
+  el.style.minHeight = `${Math.max(44, Math.ceil(a.dw / 26) + 14)}px`;
+  const half = el.offsetWidth / 2 + 8;
+  if (x > half && x < a.w - half && y > 30 && y < a.h - 30) {
+    // On the mark
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+    el.style.right = "auto";
+    el.style.bottom = "auto";
+    el.style.translate = "";
+  } else {
+    // Mark is cropped off a narrow screen: rest in the bottom-right corner
+    el.style.minHeight = "44px";
+    el.style.left = "auto";
+    el.style.top = "auto";
+    el.style.right = "1rem";
+    el.style.bottom = "1.5rem";
+    el.style.translate = "0 0";
+  }
 }
 
 /** Cover-fit, keeping the shot's focal point in view on narrow screens. */

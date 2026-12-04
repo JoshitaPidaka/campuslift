@@ -39,6 +39,7 @@ export const en = {
     shot2: "Someone is already going your way.",
     tagline: "Shared bike rides for VIT-AP students.",
     scroll: "Scroll",
+    skip: "Skip film",
     label:
       "Opening film: a student waits by a wall holding his helmet, then rides away on the pillion of a fellow student's motorcycle.",
   },
