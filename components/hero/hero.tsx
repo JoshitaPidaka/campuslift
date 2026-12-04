@@ -1,6 +1,5 @@
 import { Reveal, RevealItem, Rise } from "@/components/motion/reveal";
 import { Nameboard } from "@/components/station/nameboard";
-import { HeroClip } from "@/components/hero/hero-clip";
 import { RouteDemo } from "@/components/hero/route-demo";
 import { SeatSearch } from "@/components/hero/seat-search";
 import { t } from "@/lib/i18n";
@@ -8,7 +7,6 @@ import { t } from "@/lib/i18n";
 export function Hero() {
   return (
     <>
-      <HeroClip />
       <section aria-labelledby="hero-title" className="relative -mt-[50svh] border-b-[3px] border-asphalt">
         <div className="grid lg:min-h-[calc(100svh-4.5rem)] lg:grid-cols-[minmax(0,30rem)_minmax(0,1fr)] xl:grid-cols-[minmax(0,34rem)_minmax(0,1fr)]">
           <Reveal amount={0.3} className="flex flex-col justify-center gap-6 px-4 pt-8 pb-10 sm:px-8 lg:py-12 lg:pr-10 lg:pl-[max(2rem,calc((100vw-80rem)/2))]">

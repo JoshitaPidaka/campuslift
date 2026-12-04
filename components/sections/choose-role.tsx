@@ -12,8 +12,8 @@ import { cn } from "@/lib/utils";
 const c = t.choose;
 
 const options = [
-  { key: "driver", copy: c.driver, img: stills.phone.src, href: "/auth?role=driver", plate: "bg-sign text-asphalt" },
-  { key: "rider", copy: c.rider, img: stills.roads.undavalli.src, href: "/auth?role=rider", plate: "bg-stone text-asphalt" },
+  { key: "driver", copy: c.driver, img: stills.phone.src, focus: "35% 50%", href: "/auth?role=driver", plate: "bg-sign text-asphalt" },
+  { key: "rider", copy: c.rider, img: "/media/ride-b/0010.webp", focus: "40% 50%", href: "/auth?role=rider", plate: "bg-stone text-asphalt" },
 ] as const;
 
 const list: Variants = { hidden: {}, shown: { transition: { staggerChildren: 0.12, delayChildren: 0.1 } } };
@@ -56,6 +56,7 @@ export function ChooseRole() {
                   alt={o.copy.alt}
                   fill
                   sizes="(min-width: 768px) 50vw, 100vw"
+                  style={{ objectPosition: o.focus }}
                   className="object-cover transition-transform duration-[900ms] ease-out-strong group-hover:scale-[1.05]"
                 />
                 <span aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-asphalt/95 via-asphalt/35 to-transparent" />

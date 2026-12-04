@@ -34,10 +34,13 @@ export const en = {
     offer: "Offer a ride",
     swap: "Swap from and to",
   },
-  opener: {
-    line: "The ride to campus is already going your way.",
+  film: {
+    shot1: "Waiting for a ride to campus?",
+    shot2: "Someone is already going your way.",
+    tagline: "Shared bike rides for VIT-AP students.",
     scroll: "Scroll",
-    alt: "Early morning outside a university gate, a milestone stone on the red-earth verge.",
+    label:
+      "Opening film: a student waits by a wall holding his helmet, then rides away on the pillion of a fellow student's motorcycle.",
   },
   choose: {
     heading: "How are you going to campus?",
@@ -53,7 +56,7 @@ export const en = {
       title: "I need a seat",
       body: "Find a verified student already riding your way. Helmet included.",
       cta: "Find a seat",
-      alt: "Two students on a motorcycle on a tree-lined road at sunrise.",
+      alt: "Two students in helmets on a motorcycle, the passenger on the pillion with his bag.",
     },
   },
   roads: {
