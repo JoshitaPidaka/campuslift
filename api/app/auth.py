@@ -146,7 +146,7 @@ async def supabase_verify_code(email: str, code: str) -> str:
 _supabase_cache: dict[str, tuple[float, dict]] = {}
 
 
-async def _supabase_user(token: str) -> dict:
+async def supabase_user(token: str) -> dict:
     """Ask Supabase who owns this access token. Cached for a minute."""
     hit = _supabase_cache.get(token)
     if hit and hit[0] > time.time():
@@ -170,7 +170,7 @@ async def user_from_token(token: str, db: AsyncSession) -> User:
         payload = jwt.decode(token, s.jwt_secret, algorithms=["HS256"])
     except jwt.PyJWTError:
         if s.auth_mode == "supabase":  # a Supabase access token, e.g. from another client
-            info = await _supabase_user(token)
+            info = await supabase_user(token)
             return await get_or_create_user(db, normalise_email(info["email"]), info["id"])
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Your session has ended. Log in again.")
     user = await db.get(User, payload["sub"])

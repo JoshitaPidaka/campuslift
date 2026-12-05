@@ -3,6 +3,7 @@
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -55,6 +56,22 @@ async def verify(body: CodeIn, db: AsyncSession = Depends(get_db)):
     else:
         await auth.verify_code(db, email, body.code)
         user = await auth.get_or_create_user(db, email)
+    return {"token": auth.sign_session(user), "user": user_private(user)}
+
+
+class LinkIn(BaseModel):
+    access_token: str = Field(min_length=20, max_length=4000)
+
+
+@router.post("/auth/link")
+async def link_login(body: LinkIn, db: AsyncSession = Depends(get_db)):
+    """The email's log-in link (Supabase) lands on the site with an access token; swap it for a session."""
+    if get_settings().auth_mode != "supabase":
+        raise HTTPException(400, "Log in with the code from your email.")
+    info = await auth.supabase_user(body.access_token)
+    email = auth.normalise_email(info.get("email") or "")
+    auth.check_domain(email)
+    user = await auth.get_or_create_user(db, email, info["id"])
     return {"token": auth.sign_session(user), "user": user_private(user)}
 
 

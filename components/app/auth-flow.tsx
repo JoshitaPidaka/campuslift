@@ -71,7 +71,9 @@ export function AuthFlow() {
   const [code, setCode] = useState("");
   const [devCode, setDevCode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(() =>
+    params.get("link") === "expired" ? "That login link has expired or was already used. Ask for a new code." : null,
+  );
   const [resendAt, setResendAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
 

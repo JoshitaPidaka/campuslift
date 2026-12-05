@@ -5,6 +5,7 @@ import { MotionConfig } from "motion/react";
 import type { ReactNode } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { EmailLinkLogin } from "./email-link";
 import { SmoothScroll } from "./smooth-scroll";
 
 export function Providers({ children }: { children: ReactNode }) {
@@ -15,6 +16,7 @@ export function Providers({ children }: { children: ReactNode }) {
         <TooltipProvider delayDuration={250}>
           <SmoothScroll>{children}</SmoothScroll>
           <Toaster position="top-center" closeButton />
+          <EmailLinkLogin />
         </TooltipProvider>
       </MotionConfig>
     </ThemeProvider>
