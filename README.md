@@ -1,6 +1,6 @@
 # CampusLift
 
-Shared bike rides for students, piloting at VIT-AP University, Amaravati.
+Shared bike rides for students, made for VIT-AP University, Amaravati.
 
 - `app/`, `components/`, `lib/`: the website (Next.js 16, Tailwind 4, Motion, MapLibre with free OpenFreeMap tiles)
 - `api/`: the backend (FastAPI, async SQLAlchemy and Postgres; works with Supabase or a local Postgres)
@@ -64,4 +64,4 @@ Open http://localhost:3000. The site forwards `/api/*` to the backend on port 80
 
 Never commit `api/.env`.
 
-The policy pages under `/legal` are plain-language drafts for the pilot. Have them reviewed before public launch.
+The policy pages under `/legal` are plain-language policies. Have a lawyer review them for your registered business.

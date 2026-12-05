@@ -5,7 +5,7 @@ import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { api, getToken, type ApiError } from "@/lib/client/api";
+import { api, apiUrl, getToken, type ApiError } from "@/lib/client/api";
 import { useSession } from "@/lib/client/session";
 import type { Doc } from "@/lib/client/types";
 import { Empty, PageTitle, Panel, Skeleton, Spinner, TextInput, listMotion } from "./kit";
@@ -21,7 +21,7 @@ const LABEL: Record<string, string> = {
 };
 
 async function openFile(id: string) {
-  const res = await fetch(`/api/verify/documents/${id}/file`, { headers: { Authorization: `Bearer ${getToken()}` } });
+  const res = await fetch(apiUrl(`/verify/documents/${id}/file`), { headers: { Authorization: `Bearer ${getToken()}` } });
   if (!res.ok) return toast.error("Could not open the file.");
   window.open(URL.createObjectURL(await res.blob()), "_blank", "noopener");
 }
@@ -41,7 +41,7 @@ export function AdminScreen() {
     if (me?.is_admin) load();
   }, [me?.is_admin]);
 
-  if (!me?.is_admin) return <Empty title="Admins only" body="Ask the pilot team to add your email to the admin list." />;
+  if (!me?.is_admin) return <Empty title="Admins only" body="Ask a CampusLift admin to add your email to the admin list." />;
 
   async function review(d: Queued, status: "verified" | "rejected") {
     if (status === "rejected" && !notes[d.id]?.trim()) return toast.error("Add a short note so the student knows what to fix.");
@@ -59,7 +59,7 @@ export function AdminScreen() {
 
   return (
     <div className="mx-auto max-w-4xl">
-      <PageTitle eyebrow="Pilot admin" title="Review documents" />
+      <PageTitle eyebrow="Admin" title="Review documents" />
       <dl className="mb-10 grid grid-cols-2 gap-3 sm:grid-cols-5">
         {(
           [

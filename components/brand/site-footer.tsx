@@ -4,6 +4,8 @@ import Link from "next/link";
 import { LogoMark } from "@/components/brand/logo";
 import { t } from "@/lib/i18n";
 
+const CONTACT = process.env.NEXT_PUBLIC_CONTACT_EMAIL ?? "";
+
 const f = t.footer;
 const columns = [
   {
@@ -35,7 +37,8 @@ const columns = [
     title: f.columns.contact,
     links: [
       { href: "/legal/safety", label: f.links.help },
-      { href: `mailto:${f.links.email}`, label: f.links.email },
+      // Shown once a real support address is configured
+      ...(CONTACT ? [{ href: `mailto:${CONTACT}`, label: CONTACT }] : [{ href: "/legal/grievance", label: f.links.report }]),
     ],
   },
 ];
@@ -51,7 +54,7 @@ export function SiteFooter() {
               <span className="text-[1.3rem] leading-none font-extrabold tracking-[-0.04em]">CampusLift</span>
             </span>
             <p className="mt-3 max-w-[24ch] text-porcelain/70">{f.tagline}</p>
-            <p className="mt-4 text-sm font-semibold text-mauve">{f.pilot}</p>
+            <p className="mt-4 text-sm font-semibold text-mauve">{f.campus}</p>
           </div>
           {columns.map((c) => (
             <nav key={c.title} aria-label={c.title}>

@@ -1,0 +1,36 @@
+# Render blueprint for the CampusLift API. Secrets are set in the Render dashboard, never here.
+services:
+  - type: web
+    name: campuslift-api
+    runtime: python
+    rootDir: api
+    plan: starter # "free" works too, but sleeps after 15 minutes without visitors
+    region: singapore
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips "*"
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: CL_ENV
+        value: production
+      - key: CL_AUTH_MODE
+        value: supabase
+      - key: CL_DIGILOCKER_MODE
+        value: "off"
+      - key: CL_SEED_DEMO
+        value: "false"
+      - key: CL_JWT_SECRET
+        generateValue: true
+      - key: CL_DATABASE_URL
+        sync: false
+      - key: CL_SUPABASE_URL
+        sync: false
+      - key: CL_SUPABASE_ANON_KEY
+        sync: false
+      - key: CL_SUPABASE_SERVICE_KEY
+        sync: false
+      - key: CL_ADMIN_EMAILS
+        sync: false
+      - key: CL_CORS_ORIGINS
+        sync: false

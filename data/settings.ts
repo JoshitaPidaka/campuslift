@@ -2,7 +2,7 @@ import type { AdminSettings } from "@/types";
 
 /** Admin-controlled defaults (spec sections 3, 5, 6, 7). */
 export const adminSettings: AdminSettings = {
-  allowedEmailDomains: [], // e.g. ["vitapstudent.ac.in"] for the pilot
+  allowedEmailDomains: [], // e.g. ["vitapstudent.ac.in"] to allow only college emails
   fareRange: { min: 10, max: 50 },
   walkingRadiusM: 500,
   freeCancelMinutes: 30,

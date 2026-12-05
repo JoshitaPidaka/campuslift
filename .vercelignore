@@ -1,0 +1,2 @@
+# The FastAPI service is deployed separately (Render); keep Vercel from treating it as functions.
+api/

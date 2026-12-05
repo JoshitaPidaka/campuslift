@@ -173,9 +173,8 @@ export const en = {
       refunds: "Refunds",
       grievance: "Grievance officer",
       help: "Help centre",
-      email: "hello@campuslift.example",
     },
-    pilot: "Pilot at VIT-AP University, Amaravati",
+    campus: "Made for students at VIT-AP University, Amaravati",
     rights: "© 2026 CampusLift",
   },
   status: {

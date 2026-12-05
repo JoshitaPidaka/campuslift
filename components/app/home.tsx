@@ -156,7 +156,7 @@ export function HomeScreen() {
       title: "Offer a ride",
       body: driverReady
         ? "Publish your route, choose pickup pins, and share the fuel cost for one seat."
-        : "Verify your licence and RC with DigiLocker first. It takes about a minute.",
+        : "Verify your licence and RC first, then add your bike.",
       image: "/media/stills/phone-routes.webp",
       plate: "bg-mauve",
     },
@@ -215,7 +215,7 @@ export function HomeScreen() {
           <span className="flex-1">
             <span className="block font-semibold">Verify your documents</span>
             <span className="block text-sm text-porcelain/60">
-              Drivers verify their licence and RC with DigiLocker. Riders can add a college ID for the verified badge.
+              Drivers verify their licence and RC before offering rides. Riders can add a college ID for the verified badge.
             </span>
           </span>
           <ArrowRight className="size-5 text-porcelain/50 transition-transform group-hover:translate-x-1" aria-hidden />

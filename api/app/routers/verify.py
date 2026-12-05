@@ -10,17 +10,17 @@ import hashlib
 import random
 import secrets
 from datetime import date, datetime, timedelta, timezone
-from pathlib import Path
 from urllib.parse import urlencode
 
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy import delete, select
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .. import storage
 from ..auth import admin_user, current_user
 from ..config import get_settings
 from ..db import get_db
@@ -81,6 +81,8 @@ class StartIn(BaseModel):
 @router.post("/verify/digilocker/start")
 async def digilocker_start(body: StartIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     s = get_settings()
+    if s.digilocker_mode == "off":
+        raise HTTPException(400, "DigiLocker isn't connected yet. Upload your licence and RC instead.")
     await db.execute(delete(DigilockerSession).where(DigilockerSession.created_at < datetime.now(timezone.utc) - timedelta(hours=1)))
     state, verifier = secrets.token_urlsafe(24), secrets.token_urlsafe(64)[:96]
     db.add(DigilockerSession(state=state, user_id=user.id, code_verifier=verifier))
@@ -194,13 +196,10 @@ async def upload(
     data = await file.read(MAX_UPLOAD + 1)
     if len(data) > MAX_UPLOAD:
         raise HTTPException(400, "Keep the file under 5 MB.")
-    folder = Path(get_settings().storage_dir) / user.id
-    folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"{kind}-{secrets.token_hex(6)}{ext}"
-    path.write_bytes(data)
+    ref = await storage.put(f"{user.id}/{kind}-{secrets.token_hex(6)}{ext}", data, file.content_type or "application/octet-stream")
     doc = await _upsert(
         db, user, kind, source="upload", status="pending", number_masked=_mask(number), issuer="",
-        valid_till=None, digilocker_uri="", review_note="", file_path=str(path),
+        valid_till=None, digilocker_uri="", review_note="", file_path=ref,
     )
     admins = (await db.scalars(select(User.id).where(User.is_admin.is_(True)))).all()
     for a in admins:
@@ -215,7 +214,8 @@ async def document_file(doc_id: str, user: User = Depends(current_user), db: Asy
     doc = await db.get(Document, doc_id)
     if not doc or not doc.file_path or (doc.user_id != user.id and not user.is_admin):
         raise HTTPException(404, "File not found.")
-    return FileResponse(doc.file_path)
+    data, media_type = await storage.get(doc.file_path)
+    return Response(data, media_type=media_type, headers={"Cache-Control": "private, no-store"})
 
 
 # ---------- admin review ----------

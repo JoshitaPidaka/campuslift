@@ -12,22 +12,28 @@ from .config import get_settings
 from .db import Base, engine
 from .routers import account, bookings, live, rides, verify
 from .seed import seed_demo
+from .storage import ensure_bucket
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    s = get_settings()
+    if s.is_production and (problems := s.production_problems()):
+        raise RuntimeError("Not starting in production. Fix: " + "; ".join(problems))
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-    task = asyncio.create_task(seed_demo()) if get_settings().seed_demo else None
+    await ensure_bucket()
+    # Sample rides are for trying the app locally; a public site never shows them.
+    task = asyncio.create_task(seed_demo()) if s.seed_demo and not s.is_production else None
     yield
     if task and not task.done():
         task.cancel()
     await engine.dispose()
 
 
-app = FastAPI(title="CampusLift API", version="0.1.0", lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
+app = FastAPI(title="CampusLift API", version="1.0.0", lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in get_settings().cors_origins.split(",") if o.strip()],
@@ -42,4 +48,5 @@ for r in (account.router, rides.router, bookings.router, verify.router, live.rou
 
 @app.get("/api/health")
 async def health():
-    return {"ok": True, "auth": get_settings().auth_mode, "digilocker": get_settings().digilocker_mode}
+    s = get_settings()
+    return {"ok": True, "env": s.env, "auth": s.auth_mode, "digilocker": s.digilocker_mode}

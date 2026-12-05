@@ -2,6 +2,14 @@
 
 const TOKEN_KEY = "cl.session";
 
+/**
+ * Where the API lives. Locally it is "" and Next.js forwards /api to :8000. In production the
+ * browser calls the API host directly (NEXT_PUBLIC_API_URL), so uploads and live updates
+ * don't pass through the website's own server.
+ */
+export const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
+export const apiUrl = (path: string) => `${API_BASE}/api${path}`;
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -46,7 +54,7 @@ export async function api<T>(path: string, opts: Options = {}): Promise<T> {
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, {
+    res = await fetch(apiUrl(path), {
       method: opts.method ?? (opts.body !== undefined || opts.form ? "POST" : "GET"),
       headers,
       body: opts.form ?? (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
@@ -70,6 +78,8 @@ export async function api<T>(path: string, opts: Options = {}): Promise<T> {
 export function wsUrl(token: string) {
   const base =
     process.env.NEXT_PUBLIC_WS_URL ??
-    `${location.protocol === "https:" ? "wss" : "ws"}://${location.hostname}:8000/api/ws`;
+    (API_BASE
+      ? `${API_BASE.replace(/^http/, "ws")}/api/ws`
+      : `${location.protocol === "https:" ? "wss" : "ws"}://${location.hostname}:8000/api/ws`);
   return `${base}?token=${encodeURIComponent(token)}`;
 }

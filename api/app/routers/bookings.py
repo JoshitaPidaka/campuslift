@@ -213,7 +213,7 @@ class SosIn(BaseModel):
 
 @router.post("/safety/sos")
 async def sos(body: SosIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
-    """Alerts the pilot admins with the last position. The app also opens the phone dialer for 112."""
+    """Alerts the admins with the last position. The app also opens the phone dialer for 112."""
     where = f"{body.lat:.5f}, {body.lng:.5f}" if body.lat is not None and body.lng is not None else "location not shared"
     admins = (await db.scalars(select(User.id).where(User.is_admin.is_(True)))).all()
     for a in admins:

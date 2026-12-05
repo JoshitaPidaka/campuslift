@@ -13,7 +13,7 @@ import httpx
 
 from .config import get_settings
 
-# Bias search toward the Amaravati / Vijayawada / Guntur area the pilot serves.
+# Bias search toward the Amaravati / Vijayawada / Guntur area CampusLift serves.
 VIEWBOX = "80.20,16.75,80.85,16.20"  # left,top,right,bottom
 _cache: dict[str, tuple[float, Any]] = {}
 _nominatim_lock = asyncio.Lock()  # Nominatim allows one request per second

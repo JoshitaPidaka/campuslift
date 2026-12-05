@@ -37,7 +37,11 @@ async def request_code(body: EmailIn, db: AsyncSession = Depends(get_db)):
         return {"sent": True, "dev_code": None}
     code = await auth.issue_code(db, email)
     sent = await send_code(email, code)
-    # Without a mail provider the code is shown on screen so the flow can be tried locally.
+    if get_settings().is_production:
+        if not sent:
+            raise HTTPException(503, "Could not send the email. Try again in a minute.")
+        return {"sent": True, "dev_code": None}
+    # Locally, without a mail provider, the code is shown on screen so the flow can be tried.
     return {"sent": sent, "dev_code": None if sent else code}
 
 

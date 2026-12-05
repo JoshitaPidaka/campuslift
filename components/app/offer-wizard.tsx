@@ -234,8 +234,7 @@ export function OfferWizard() {
         </span>
         <h1 className="mt-6 text-[2rem]">Verify before you offer</h1>
         <p className="mx-auto mt-3 max-w-md leading-relaxed text-porcelain/70">
-          Riders only see drivers whose driving licence and RC are verified. Connect DigiLocker and add your bike. It takes about a
-          minute.
+          Riders only see drivers whose driving licence and RC are verified. Verify your documents and add your bike to start offering rides.
         </p>
         <ul className="mx-auto mt-6 grid max-w-xs gap-2 text-left text-sm">
           <li className="flex items-center gap-2">
