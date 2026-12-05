@@ -1,0 +1,265 @@
+"use client";
+
+import { ArrowRight, BadgeCheck, Clock, FileUp, KeyRound, ShieldCheck, TriangleAlert } from "lucide-react";
+import { motion } from "motion/react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { api, type ApiError } from "@/lib/client/api";
+import { useSession } from "@/lib/client/session";
+import type { Doc, Me } from "@/lib/client/types";
+import { cn } from "@/lib/utils";
+import { Field, PageTitle, Panel, Skeleton, Spinner, TextInput } from "./kit";
+
+type Status = { digilocker_mode: "sandbox" | "live"; documents: Doc[]; kinds: Record<string, string>; user: Me };
+
+const ORDER = ["driving_licence", "vehicle_rc", "insurance", "college_id"];
+const WHO: Record<string, string> = {
+  driving_licence: "Needed to offer rides",
+  vehicle_rc: "Needed to offer rides",
+  insurance: "Recommended for drivers",
+  college_id: "Gives riders the student badge",
+};
+
+function DocState({ d }: { d?: Doc }) {
+  if (!d) return <span className="text-sm text-porcelain/45">Not added</span>;
+  if (d.status === "verified")
+    return (
+      <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#9cc5a9]">
+        <BadgeCheck className="size-4" aria-hidden /> Verified{d.source === "digilocker" ? " via DigiLocker" : ""}
+      </span>
+    );
+  if (d.status === "pending")
+    return (
+      <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#b9c6dc]">
+        <Clock className="size-4" aria-hidden /> In review
+      </span>
+    );
+  return (
+    <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#e6a5a0]">
+      <TriangleAlert className="size-4" aria-hidden /> Needs another look
+    </span>
+  );
+}
+
+export function VerifyScreen() {
+  const { setMe } = useSession();
+  const router = useRouter();
+  const params = useSearchParams();
+  const next = params.get("next");
+  const [st, setSt] = useState<Status | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [upKind, setUpKind] = useState("college_id");
+  const [upNumber, setUpNumber] = useState("");
+  const [bike, setBike] = useState({ make_model: "", colour: "", plate: "" });
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const load = () =>
+    api<Status>("/verify").then((s) => {
+      setSt(s);
+      setMe(s.user);
+      if (s.user.vehicle) setBike({ make_model: s.user.vehicle.make_model, colour: s.user.vehicle.colour, plate: s.user.vehicle.plate });
+    });
+  useEffect(() => {
+    load().catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function connect() {
+    setBusy("digilocker");
+    try {
+      const r = await api<{ url: string }>("/verify/digilocker/start", { body: { return_to: next ?? "/app/verify" } });
+      try {
+        sessionStorage.setItem("cl.verify.next", next ?? "");
+      } catch {}
+      if (r.url.startsWith("http")) location.href = r.url;
+      else router.push(r.url);
+    } catch (e) {
+      toast.error((e as ApiError).message);
+      setBusy(null);
+    }
+  }
+
+  async function upload(file: File) {
+    setBusy("upload");
+    const form = new FormData();
+    form.set("kind", upKind);
+    form.set("number", upNumber);
+    form.set("file", file);
+    try {
+      await api("/verify/upload", { form });
+      toast.success("Uploaded", { description: "A campus admin checks it, usually the same day." });
+      setUpNumber("");
+      await load();
+    } catch (e) {
+      toast.error((e as ApiError).message);
+    } finally {
+      setBusy(null);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
+  async function saveBike(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy("bike");
+    try {
+      const me = await api<Me>("/me/vehicle", { method: "PUT", body: bike });
+      setMe(me);
+      toast.success("Bike saved");
+      await load();
+      if (next && me.driver_status === "verified") router.push(next);
+    } catch (err) {
+      toast.error((err as ApiError).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  if (!st)
+    return (
+      <div className="mx-auto grid max-w-3xl gap-4">
+        <Skeleton className="h-10 w-64" />
+        <Skeleton className="h-56" />
+        <Skeleton className="h-40" />
+      </div>
+    );
+
+  const docs = Object.fromEntries(st.documents.map((d) => [d.kind, d]));
+  const driverReady = st.user.driver_status === "verified";
+
+  return (
+    <div className="mx-auto max-w-3xl">
+      <PageTitle eyebrow="Verification" title="Your documents">
+        Drivers verify their licence and RC before offering a ride. DigiLocker shares government-issued copies, so there is nothing to
+        scan.
+      </PageTitle>
+
+      <div className="grid gap-6">
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
+          <Panel className="relative overflow-hidden p-6 sm:p-8">
+            <div aria-hidden className="pointer-events-none absolute -right-20 -bottom-24 size-72 rounded-full bg-smoky/[0.12] blur-3xl" />
+            <div className="relative flex flex-wrap items-start gap-5">
+              <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-navy-2 text-mauve">
+                <KeyRound className="size-7" aria-hidden />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-[1.5rem]">Verify with DigiLocker</h2>
+                  {st.digilocker_mode === "sandbox" && (
+                    <span className="rounded-full border border-smoky/50 px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-[#b9c6dc] uppercase">Sandbox</span>
+                  )}
+                </div>
+                <p className="mt-2 max-w-lg text-sm leading-relaxed text-porcelain/70">
+                  Sign in to DigiLocker, choose the driving licence and vehicle RC to share, and come straight back. We store only the
+                  document type, issuer, masked number and validity.
+                </p>
+                {st.digilocker_mode === "sandbox" && (
+                  <p className="mt-2 max-w-lg text-xs leading-relaxed text-porcelain/50">
+                    Test mode: the live connection switches on once the API Setu partner account is approved. Until then a practice
+                    consent screen issues sample documents.
+                  </p>
+                )}
+              </div>
+              <Button size="lg" disabled={busy === "digilocker"} onClick={connect} className="w-full sm:w-auto">
+                {busy === "digilocker" && <Spinner />} {driverReady ? "Connect again" : "Connect DigiLocker"} <ArrowRight className="size-4" aria-hidden />
+              </Button>
+            </div>
+          </Panel>
+        </motion.div>
+
+        <Panel className="p-0">
+          <ul className="divide-y divide-porcelain/[0.07]">
+            {ORDER.map((k) => {
+              const d = docs[k];
+              return (
+                <li key={k} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-4 sm:px-6">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold">{st.kinds[k]}</p>
+                    <p className="text-sm text-porcelain/50">
+                      {d?.number_masked ? `${d.number_masked} · ` : ""}
+                      {d?.issuer || WHO[k]}
+                      {d?.valid_till ? ` · valid till ${new Date(d.valid_till).toLocaleDateString("en-IN", { month: "short", year: "numeric" })}` : ""}
+                    </p>
+                    {d?.status === "rejected" && d.review_note && <p className="mt-1 text-sm text-[#e6a5a0]">{d.review_note}</p>}
+                  </div>
+                  <DocState d={d} />
+                </li>
+              );
+            })}
+          </ul>
+        </Panel>
+
+        <div className="grid gap-6 md:grid-cols-2">
+          <Panel>
+            <h2 className="flex items-center gap-2 text-lg">
+              <FileUp className="size-5 text-mauve" aria-hidden /> Upload instead
+            </h2>
+            <p className="mt-1 text-sm leading-relaxed text-porcelain/60">For a college ID, or if DigiLocker doesn&apos;t have your document. A campus admin checks it.</p>
+            <div className="mt-5 grid gap-4">
+              <Field label="Document" htmlFor="kind">
+                <select
+                  id="kind"
+                  value={upKind}
+                  onChange={(e) => setUpKind(e.target.value)}
+                  className="h-12 w-full rounded-xl border border-porcelain/10 bg-navy-2 px-4 text-[16px] text-porcelain outline-none [color-scheme:dark] focus:border-smoky"
+                >
+                  {ORDER.map((k) => (
+                    <option key={k} value={k}>
+                      {st.kinds[k]}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Document number" htmlFor="docno" hint="We keep only the last four characters.">
+                <TextInput id="docno" value={upNumber} onChange={(e) => setUpNumber(e.target.value)} placeholder="e.g. 21BCE7123" />
+              </Field>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="application/pdf,image/jpeg,image/png,image/webp"
+                className="sr-only"
+                id="docfile"
+                onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])}
+              />
+              <Button asChild variant="outline" size="lg" className={cn(busy === "upload" && "pointer-events-none opacity-60")}>
+                <label htmlFor="docfile" className="cursor-pointer">
+                  {busy === "upload" ? <Spinner /> : <FileUp className="size-4" aria-hidden />} Choose file (PDF or photo, 5 MB)
+                </label>
+              </Button>
+            </div>
+          </Panel>
+
+          <Panel>
+            <h2 className="flex items-center gap-2 text-lg">
+              <ShieldCheck className="size-5 text-mauve" aria-hidden /> Your bike
+            </h2>
+            <p className="mt-1 text-sm leading-relaxed text-porcelain/60">Riders see the model and plate so they can spot you at the pin.</p>
+            <form onSubmit={saveBike} className="mt-5 grid gap-4">
+              <Field label="Make and model" htmlFor="bm">
+                <TextInput id="bm" required placeholder="Honda Shine" value={bike.make_model} onChange={(e) => setBike({ ...bike, make_model: e.target.value })} />
+              </Field>
+              <div className="grid grid-cols-2 gap-4">
+                <Field label="Colour" htmlFor="bc">
+                  <TextInput id="bc" placeholder="Black" value={bike.colour} onChange={(e) => setBike({ ...bike, colour: e.target.value })} />
+                </Field>
+                <Field label="Number plate" htmlFor="bp">
+                  <TextInput id="bp" required placeholder="AP39 AB 1234" value={bike.plate} onChange={(e) => setBike({ ...bike, plate: e.target.value.toUpperCase() })} />
+                </Field>
+              </div>
+              <Button type="submit" size="lg" disabled={busy === "bike"}>
+                {busy === "bike" && <Spinner />} Save bike
+              </Button>
+            </form>
+          </Panel>
+        </div>
+
+        {next && driverReady && st.user.vehicle && (
+          <Button size="lg" onClick={() => router.push(next)} className="justify-self-start">
+            All set. Continue <ArrowRight className="size-4" aria-hidden />
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}

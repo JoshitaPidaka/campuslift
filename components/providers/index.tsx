@@ -14,7 +14,7 @@ export function Providers({ children }: { children: ReactNode }) {
       <MotionConfig reducedMotion="user" transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}>
         <TooltipProvider delayDuration={250}>
           <SmoothScroll>{children}</SmoothScroll>
-          <Toaster position="top-center" richColors closeButton />
+          <Toaster position="top-center" closeButton />
         </TooltipProvider>
       </MotionConfig>
     </ThemeProvider>

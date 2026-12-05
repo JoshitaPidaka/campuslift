@@ -3,7 +3,7 @@
 import { ArrowLeft, ArrowRight, ArrowUpDown, Check, Clock, Route as RouteIcon, ShieldCheck } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { MapView, type MapMarker, type MapRoute } from "@/components/map/map-view";
 import { Button } from "@/components/ui/button";
@@ -36,6 +36,15 @@ const DECLARATION = [
   "I start the ride only after the rider gives me their 4-digit pickup code.",
 ];
 
+function candidatesOn(route: RouteOption, cum: number[], firstLabel: string | null): Candidate[] {
+  const total = cum[cum.length - 1] || 1;
+  return FRACTIONS.map((f, i) => {
+    const idx = Math.max(0, cum.findIndex((c) => c >= total * f));
+    const [lng, lat] = route.coords[idx];
+    return { key: `${route.id}-${i}`, lat, lng, frac: cum[idx] / total, label: i === 0 ? firstLabel : null, on: i % 2 === 0 };
+  });
+}
+
 export function OfferWizard() {
   const { me } = useSession();
   const [step, setStep] = useState(0);
@@ -58,7 +67,6 @@ export function OfferWizard() {
   const [busy, setBusy] = useState(false);
   const [published, setPublished] = useState<Trip | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const labelRun = useRef(0);
 
   // Default destination: the campus
   useEffect(() => {
@@ -68,11 +76,16 @@ export function OfferWizard() {
   const route = routes?.find((r) => r.id === routeId) ?? null;
   const cum = useMemo(() => (route ? cumulative(route.coords) : []), [route]);
 
-  // Fetch route options when both ends are set
-  useEffect(() => {
+  // New ends: forget the old routes during render, then fetch fresh ones
+  const routeKey = origin && dest ? `${origin.lat},${origin.lng}>${dest.lat},${dest.lng}` : null;
+  const [routesFor, setRoutesFor] = useState(routeKey);
+  if (routesFor !== routeKey) {
+    setRoutesFor(routeKey);
     setRoutes(null);
     setRouteId(null);
     setRouteErr(null);
+  }
+  useEffect(() => {
     if (!origin || !dest) return;
     const ctl = new AbortController();
     api<RouteOption[]>(
@@ -87,32 +100,37 @@ export function OfferWizard() {
     return () => ctl.abort();
   }, [origin, dest]);
 
-  // Six candidate pickup points along the chosen road, named one by one
+  // Six candidate pickup points along the chosen road, reset during render when the road changes
+  const candKey = route ? `${routeKey}:${route.id}` : null;
+  const [candsFor, setCandsFor] = useState<string | null>(null);
+  if (candsFor !== candKey) {
+    setCandsFor(candKey);
+    setCands(route ? candidatesOn(route, cum, origin?.label ?? null) : []);
+    if (route) setFare(route.suggested_fare);
+  }
+
+  // Name the stops one by one (the geocoder allows one lookup a second)
   useEffect(() => {
-    if (!route) return setCands([]);
-    const total = cum[cum.length - 1] || 1;
-    const next: Candidate[] = FRACTIONS.map((f, i) => {
-      const idx = cum.findIndex((c) => c >= total * f);
-      const [lng, lat] = route.coords[Math.max(0, idx)];
-      return { key: `${route.id}-${i}`, lat, lng, frac: cum[Math.max(0, idx)] / total, label: i === 0 ? (origin?.label ?? null) : null, on: i % 2 === 0 };
-    });
-    setCands(next);
-    setFare(route.suggested_fare);
-    const run = ++labelRun.current;
+    if (!route) return;
+    const next = candidatesOn(route, cum, null);
+    let live = true;
     (async () => {
-      for (let i = 1; i < next.length; i++) {
-        if (run !== labelRun.current) return;
+      for (let i = 1; i < next.length && live; i++) {
+        let label: string;
         try {
-          const p = await api<Place>(`/geo/reverse?lat=${next[i].lat}&lng=${next[i].lng}`);
-          if (run !== labelRun.current) return;
-          setCands((cs) => cs.map((c) => (c.key === next[i].key && !c.label ? { ...c, label: p.label } : c)));
+          label = (await api<Place>(`/geo/reverse?lat=${next[i].lat}&lng=${next[i].lng}`)).label;
         } catch {
-          setCands((cs) => cs.map((c) => (c.key === next[i].key && !c.label ? { ...c, label: `Stop ${i + 1}` } : c)));
+          label = `Stop ${i + 1}`;
         }
+        if (!live) return;
+        setCands((cs) => cs.map((c) => (c.key === next[i].key && !c.label ? { ...c, label } : c)));
       }
     })();
+    return () => {
+      live = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [route?.id]);
+  }, [candKey]);
 
   const chosen = cands.filter((c) => c.on).sort((a, b) => a.frac - b.frac);
 
@@ -279,7 +297,7 @@ export function OfferWizard() {
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,27rem)_1fr] lg:gap-x-10 lg:gap-y-0">
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,27rem)_1fr] lg:gap-x-10 lg:gap-y-0 lg:grid-rows-[auto_1fr]">
       <div className="lg:col-start-1">
         <p className="text-sm font-semibold text-mauve">
           Offer a ride · Step {step + 1} of {STEPS.length}

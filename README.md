@@ -1,36 +1,67 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# CampusLift
 
-## Getting Started
+Shared bike rides for students, piloting at VIT-AP University, Amaravati.
 
-First, run the development server:
+- `app/`, `components/`, `lib/`: the website (Next.js 16, Tailwind 4, Motion, MapLibre with free OpenFreeMap tiles)
+- `api/`: the backend (FastAPI, async SQLAlchemy and Postgres; works with Supabase or a local Postgres)
+
+## Run it on your computer
+
+You need Node 20.9 or newer, Python 3.10 or newer, and a Postgres database (a free Supabase project, Docker, or a local install).
+
+### 1. The database
+
+**Option A: Supabase (free).** Create a project at supabase.com. Open Project settings → Database → Connection string → Session pooler, and copy the URI. Change `postgresql://` to `postgresql+asyncpg://`.
+
+**Option B: Docker.**
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+docker run -d --name campuslift-db -e POSTGRES_USER=campuslift -e POSTGRES_PASSWORD=campuslift -e POSTGRES_DB=campuslift -p 5432:5432 postgres:16
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### 2. The backend (port 8000)
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+cd api
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env             # then edit .env: set CL_DATABASE_URL, CL_JWT_SECRET and CL_ADMIN_EMAILS
+uvicorn app.main:app --reload --port 8000
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Tables are created on first start, and six sample rides (marked "Sample") are added so search has something to show. Turn the samples off with `CL_SEED_DEMO=false`.
 
-## Learn More
+API docs: http://localhost:8000/api/docs
 
-To learn more about Next.js, take a look at the following resources:
+### 3. The website (port 3000)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+In a second terminal, from the project root:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+npm install
+npm run dev
+```
 
-## Deploy on Vercel
+Open http://localhost:3000. The site forwards `/api/*` to the backend on port 8000.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Trying it out
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- **Log in** with any email. In dev mode the 6-digit code appears on screen as "Test mode". To email real codes, set `CL_RESEND_API_KEY`.
+- **Offer a ride**: verify first on the DigiLocker practice screen (sandbox mode, no real DigiLocker account involved), add your bike, then publish.
+- **Find a ride**: the sample drivers accept within a few seconds and move along their route, so you can try the live map, pickup code, check-out and rating.
+- **Admin**: put your email in `CL_ADMIN_EMAILS` to review uploaded documents at `/app/admin`.
+
+## Going live
+
+| What | Setting |
+| --- | --- |
+| Supabase database | `CL_DATABASE_URL` = session-pooler URI with `+asyncpg` |
+| Supabase email login | `CL_AUTH_MODE=supabase`, `CL_SUPABASE_URL`, `CL_SUPABASE_ANON_KEY` (website side still to be wired; dev codes work meanwhile) |
+| College emails only | `CL_ALLOWED_EMAIL_DOMAIN=vitapstudent.ac.in` |
+| Real DigiLocker | Once the API Setu partner account is approved: `CL_DIGILOCKER_MODE=live`, client id, secret, redirect URI |
+| Separate API host | `API_URL` for the website build; `NEXT_PUBLIC_WS_URL` for live updates |
+
+Never commit `api/.env`.
+
+The policy pages under `/legal` are plain-language drafts for the pilot. Have them reviewed before public launch.

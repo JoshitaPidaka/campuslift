@@ -59,10 +59,7 @@ export function PlaceField({
 
   useEffect(() => {
     const term = q.trim();
-    if (term.length < 3) {
-      setList([]);
-      return;
-    }
+    if (term.length < 3) return; // `shown` falls back to the preset places
     const ctl = new AbortController();
     const t = setTimeout(() => {
       setLoading(true);
