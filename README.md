@@ -54,6 +54,8 @@ Open http://localhost:3000. The site forwards `/api/*` to the backend on port 80
 
 ## Going live
 
+Step-by-step for Supabase, Render, Vercel and your .com domain: [DEPLOY.md](DEPLOY.md).
+
 | What | Setting |
 | --- | --- |
 | Supabase database | `CL_DATABASE_URL` = session-pooler URI with `+asyncpg` |
