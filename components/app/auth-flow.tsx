@@ -30,7 +30,7 @@ const COPY: Record<Role, { eyebrow: string; title: string; body: string; image: 
   driver: {
     eyebrow: "Offer a ride",
     title: "Share the empty seat on the ride you already make.",
-    body: "Log in with your email. You will verify your licence with DigiLocker before publishing.",
+    body: "Log in with your email. Before your first ride, we check your licence and vehicle RC.",
     image: "/media/stills/phone-routes.webp",
     caption: "You pick the road and up to six pickup pins. Riders come to you.",
   },
