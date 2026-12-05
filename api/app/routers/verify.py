@@ -39,7 +39,7 @@ KINDS = {
 DIGILOCKER_KINDS = ("driving_licence", "vehicle_rc", "insurance")
 # DigiLocker document type codes for the issued documents we accept
 DOCTYPES = {"DRVLC": "driving_licence", "RVCER": "vehicle_rc", "INSPL": "insurance", "MIPOL": "insurance"}
-MAX_UPLOAD = 5 * 1024 * 1024
+MAX_UPLOAD = 4 * 1024 * 1024  # Vercel functions accept request bodies up to 4.5 MB
 TYPES = {"application/pdf": ".pdf", "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
 
 
@@ -195,7 +195,7 @@ async def upload(
         raise HTTPException(400, "Upload a PDF, JPG, PNG or WebP.")
     data = await file.read(MAX_UPLOAD + 1)
     if len(data) > MAX_UPLOAD:
-        raise HTTPException(400, "Keep the file under 5 MB.")
+        raise HTTPException(400, "Keep the file under 4 MB.")
     ref = await storage.put(f"{user.id}/{kind}-{secrets.token_hex(6)}{ext}", data, file.content_type or "application/octet-stream")
     doc = await _upsert(
         db, user, kind, source="upload", status="pending", number_masked=_mask(number), issuer="",

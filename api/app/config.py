@@ -1,5 +1,6 @@
 """Runtime settings, read from the environment (or api/.env)."""
 
+import os
 from functools import lru_cache
 from typing import Literal
 
@@ -54,6 +55,9 @@ class Settings(BaseSettings):
     osrm_url: str = "https://router.project-osrm.org"
     http_user_agent: str = "CampusLift/1.0 (student bike ride sharing)"
 
+    # Where uploaded documents go. "auto": Supabase Storage when the service key is set, else the
+    # database on a server without a disk of its own (Vercel, production), else storage_dir.
+    storage: Literal["auto", "local", "db", "supabase"] = "auto"
     storage_dir: str = "storage"
     cors_origins: str = "http://localhost:3000"
     seed_demo: bool = True
@@ -61,6 +65,11 @@ class Settings(BaseSettings):
     @property
     def is_production(self) -> bool:
         return self.env == "production"
+
+    @property
+    def serverless(self) -> bool:
+        """Running as short-lived functions (Vercel): no WebSockets, no disk, no long-lived pool."""
+        return bool(os.environ.get("VERCEL"))
 
     def production_problems(self) -> list[str]:
         """Settings that would make a public deployment unsafe."""

@@ -28,6 +28,25 @@ type Status = {
 };
 
 const ORDER = ["driving_licence", "vehicle_rc", "insurance", "college_id"];
+const MAX_BYTES = 4 * 1024 * 1024;
+
+/** Phone photos are often 5-10 MB. Scale them to a sharp, readable 2000 px JPEG before upload. */
+async function shrinkPhoto(file: File): Promise<File> {
+  if (!file.type.startsWith("image/") || file.size < 1.5 * 1024 * 1024) return file;
+  try {
+    const img = await createImageBitmap(file);
+    const scale = Math.min(1, 2000 / Math.max(img.width, img.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.width * scale);
+    canvas.height = Math.round(img.height * scale);
+    canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
+    img.close();
+    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.85));
+    return blob && blob.size < file.size ? new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
+  } catch {
+    return file;
+  }
+}
 const WHO: Record<string, string> = {
   driving_licence: "Needed to offer rides",
   vehicle_rc: "Needed to offer rides",
@@ -117,8 +136,15 @@ export function VerifyScreen() {
     }
   }
 
-  async function upload(file: File) {
+  async function upload(picked: File) {
     setBusy("upload");
+    const file = await shrinkPhoto(picked);
+    if (file.size > MAX_BYTES) {
+      toast.error("Keep the file under 4 MB. A photo of the document works too.");
+      setBusy(null);
+      if (fileRef.current) fileRef.current.value = "";
+      return;
+    }
     const form = new FormData();
     form.set("kind", upKind);
     form.set("number", upNumber);
@@ -320,7 +346,7 @@ export function VerifyScreen() {
                   ) : (
                     <FileUp className="size-4" aria-hidden />
                   )}{" "}
-                  Choose file (PDF or photo, 5 MB)
+                  Choose file (PDF or photo, up to 4 MB)
                 </label>
               </Button>
             </div>

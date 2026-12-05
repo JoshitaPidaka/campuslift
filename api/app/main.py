@@ -4,8 +4,10 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
 from sqlalchemy.engine import make_url
 
 from . import models  # noqa: F401  (registers the tables)
@@ -18,25 +20,55 @@ from .storage import ensure_bucket
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("campuslift")
 
+_ready = False
+_ready_lock = asyncio.Lock()
+
+
+async def _lock_public_tables(conn) -> None:
+    """On Supabase, tables in `public` are reachable through its Data API with the public key.
+    The API is the only way in, so turn on row-level security (no policies) for our tables."""
+    rows = await conn.execute(
+        text("select tablename from pg_tables where schemaname = 'public' and tableowner = current_user and not rowsecurity")
+    )
+    for (name,) in rows.all():
+        await conn.execute(text(f'alter table public."{name}" enable row level security'))
+
+
+async def prepare() -> None:
+    """Check settings and create missing tables. Runs once per server process (or function instance)."""
+    global _ready
+    if _ready:
+        return
+    async with _ready_lock:
+        if _ready:
+            return
+        s = get_settings()
+        if s.is_production and (problems := s.production_problems()):
+            raise RuntimeError("Not starting in production. Fix: " + "; ".join(problems))
+        url = make_url(s.database_url)
+        log.info("Database: %s on %s:%s", url.database, url.host, url.port or 5432)
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+                if "supabase" in (url.host or ""):
+                    await _lock_public_tables(conn)
+        except (OSError, asyncio.TimeoutError) as e:
+            raise RuntimeError(
+                f"Can't reach the database at {url.host}:{url.port or 5432}. "
+                "Check the CL_DATABASE_URL line in api/.env (only one such line, file named .env, not .env.txt)."
+            ) from e
+        await ensure_bucket()
+        _ready = True
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     s = get_settings()
-    if s.is_production and (problems := s.production_problems()):
-        raise RuntimeError("Not starting in production. Fix: " + "; ".join(problems))
-    url = make_url(s.database_url)
-    log.info("Database: %s on %s:%s", url.database, url.host, url.port or 5432)
-    try:
-        async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-    except (OSError, asyncio.TimeoutError) as e:
-        raise RuntimeError(
-            f"Can't reach the database at {url.host}:{url.port or 5432}. "
-            "Check the CL_DATABASE_URL line in api/.env (only one such line, file named .env, not .env.txt)."
-        ) from e
-    await ensure_bucket()
-    # Sample rides are for trying the app locally; a public site never shows them.
-    task = asyncio.create_task(seed_demo()) if s.seed_demo and not s.is_production else None
+    task = None
+    if not s.serverless:
+        await prepare()
+        # Sample rides are for trying the app locally; a public site never shows them.
+        task = asyncio.create_task(seed_demo()) if s.seed_demo and not s.is_production else None
     yield
     if task and not task.done():
         task.cancel()
@@ -52,6 +84,20 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def ensure_prepared(request: Request, call_next):
+    # On Vercel each function instance prepares itself on its first request.
+    if not _ready and request.url.path != "/api/health":
+        try:
+            await prepare()
+        except Exception as e:
+            log.exception("Start-up failed")
+            msg = str(e) if isinstance(e, RuntimeError) else "The server could not start."
+            return JSONResponse({"detail": "The server had a problem. Try again in a moment.", "startup": msg}, status_code=503)
+    return await call_next(request)
+
+
 for r in (account.router, rides.router, bookings.router, verify.router, live.router):
     app.include_router(r, prefix="/api")
 
@@ -59,4 +105,14 @@ for r in (account.router, rides.router, bookings.router, verify.router, live.rou
 @app.get("/api/health")
 async def health():
     s = get_settings()
-    return {"ok": True, "env": s.env, "auth": s.auth_mode, "digilocker": s.digilocker_mode}
+    out = {"ok": True, "env": s.env, "auth": s.auth_mode, "digilocker": s.digilocker_mode}
+    if s.is_production:
+        out["problems"] = s.production_problems()
+    try:
+        async with engine.connect() as conn:
+            await conn.execute(text("select 1"))
+        out["database"] = "ok"
+    except Exception as e:  # report the kind of failure, never the connection string
+        out["ok"] = False
+        out["database"] = type(e).__name__ + (": " + str(e)[:120] if "password" not in str(e).lower() else "")
+    return out

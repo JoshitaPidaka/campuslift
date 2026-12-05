@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { api, type ApiError } from "@/lib/client/api";
 import { clock, relDay } from "@/lib/client/format";
-import { sendLive, useLive } from "@/lib/client/live";
+import { sendLive, useLive, useLiveFast } from "@/lib/client/live";
 import type { Booking, LiveLocation, LngLat } from "@/lib/client/types";
 import { cn } from "@/lib/utils";
 import { Avatar, Empty, Panel, SampleTag, Skeleton, Spinner, StatusPill } from "./kit";
@@ -127,6 +127,7 @@ export function BookingLive() {
   }, [id]);
   useEffect(load, [load]);
 
+  useLiveFast(!!b && ["requested", "confirmed", "riding"].includes(b.status));
   useLive(
     (m) => {
       if (m.type === "booking" && m.booking_id === id) load();

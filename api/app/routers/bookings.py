@@ -13,7 +13,7 @@ from ..common import ACTIVE, add_minutes, occurs_on, seats_left, today
 from ..config import get_settings
 from ..db import SessionLocal, get_db
 from ..models import Booking, RideRequest, Trip, User
-from ..realtime import hub, notify
+from ..realtime import clear_location, get_location, hub, notify, save_location
 from ..schemas import RIDER_DOCS, BookingIn, OtpIn, RatingIn, booking_out, doc_status, user_public
 
 router = APIRouter()
@@ -96,7 +96,7 @@ async def my_bookings(user: User = Depends(current_user), db: AsyncSession = Dep
 async def booking_detail(booking_id: str, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
     b = await _load(db, booking_id, user)
     out = booking_out(b, user)
-    out["live"] = hub.last_location.get(b.id)
+    out["live"] = await get_location(db, b.id)
     if out["role"] == "driver":
         out["rider_phone"] = b.rider.phone if b.status in ("confirmed", "riding") else ""
     else:
@@ -187,7 +187,7 @@ async def complete(booking_id: str, user: User = Depends(current_user), db: Asyn
     if b.status != "riding":
         raise HTTPException(400, "Only a ride in progress can be checked out.")
     b.status = "completed"
-    hub.last_location.pop(b.id, None)
+    await clear_location(db, b.id)
     other = b.trip.driver_id if user.id == b.rider_id else b.rider_id
     await notify(db, other, "completed", "Ride checked out", f"₹{b.fare} cost share for {b.ride_date:%a %d %b}.", f"/app/rides/{b.id}")
     await db.commit()
@@ -257,11 +257,11 @@ async def _demo_drive(booking_id: str, to_end: bool) -> None:
         km = start_km + (end_km - start_km) * s / steps
         i = next((j for j, c in enumerate(cum) if c >= km), len(cum) - 1)
         left_km = end_km - km
-        msg = {
-            "type": "location", "booking_id": booking_id, "lat": coords[i][1], "lng": coords[i][0],
-            "eta_min": max(0, round(left_km / total * duration)), "phase": "to_destination" if to_end else "to_pickup",
-        }
-        hub.last_location[booking_id] = msg
+        async with SessionLocal() as db:
+            msg = await save_location(
+                db, booking_id, coords[i][1], coords[i][0], "to_destination" if to_end else "to_pickup",
+                max(0, round(left_km / total * duration)),
+            )
         await hub.send_many({rider, driver}, msg)
         await asyncio.sleep(1.5)
         async with SessionLocal() as db:

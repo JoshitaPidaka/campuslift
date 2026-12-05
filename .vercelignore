@@ -1,2 +1,2 @@
-# The FastAPI service is deployed separately (Render); keep Vercel from treating it as functions.
+# The API is its own Vercel project (root directory: api); keep it out of the website's upload.
 api/

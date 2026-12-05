@@ -1,7 +1,10 @@
 """Where uploaded documents live.
 
-Production: a private Supabase Storage bucket, reached with the service key, so files survive
-redeploys. Development: a local folder. Document rows keep a reference: "sb:<key>" or a path.
+- Supabase Storage (private bucket), when the service key is set.
+- The database, on hosts without a lasting disk (Vercel) or in production without the key.
+- A local folder in development.
+
+Document rows keep a reference: "sb:<key>", "db:<key>" or a file path.
 """
 
 import logging
@@ -12,6 +15,8 @@ import httpx
 from fastapi import HTTPException
 
 from .config import get_settings
+from .db import SessionLocal
+from .models import StoredFile
 
 log = logging.getLogger("campuslift.storage")
 BUCKET = "documents"
@@ -20,6 +25,15 @@ BUCKET = "documents"
 def _remote() -> bool:
     s = get_settings()
     return bool(s.supabase_url and s.supabase_service_key)
+
+
+def _backend() -> str:
+    s = get_settings()
+    if s.storage != "auto":
+        return s.storage
+    if _remote():
+        return "supabase"
+    return "db" if (s.serverless or s.is_production) else "local"
 
 
 def _headers(content_type: str | None = None) -> dict[str, str]:
@@ -32,7 +46,7 @@ def _headers(content_type: str | None = None) -> dict[str, str]:
 
 async def ensure_bucket() -> None:
     """Create the private bucket on first start; an existing bucket is fine."""
-    if not _remote():
+    if _backend() != "supabase":
         return
     s = get_settings()
     try:
@@ -49,11 +63,17 @@ async def ensure_bucket() -> None:
 
 
 async def put(key: str, data: bytes, content_type: str) -> str:
-    if not _remote():
+    backend = _backend()
+    if backend == "local":
         path = Path(get_settings().storage_dir) / key
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
         return str(path)
+    if backend == "db":
+        async with SessionLocal() as db:
+            await db.merge(StoredFile(key=key, content_type=content_type, data=data))
+            await db.commit()
+        return f"db:{key}"
     try:
         async with httpx.AsyncClient(timeout=30) as client:
             r = await client.post(
@@ -71,6 +91,12 @@ async def put(key: str, data: bytes, content_type: str) -> str:
 
 
 async def get(ref: str) -> tuple[bytes, str]:
+    if ref.startswith("db:"):
+        async with SessionLocal() as db:
+            f = await db.get(StoredFile, ref[3:])
+        if not f:
+            raise HTTPException(404, "File not found.")
+        return f.data, f.content_type
     if ref.startswith("sb:"):
         if not _remote():
             raise HTTPException(404, "File not found.")
