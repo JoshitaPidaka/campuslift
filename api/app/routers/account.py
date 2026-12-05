@@ -30,10 +30,11 @@ async def auth_config():
 
 @router.post("/auth/code")
 async def request_code(body: EmailIn, db: AsyncSession = Depends(get_db)):
-    if get_settings().auth_mode != "dev":
-        raise HTTPException(400, "Codes are sent by Supabase in this setup.")
     email = auth.normalise_email(body.email)
     auth.check_domain(email)
+    if get_settings().auth_mode == "supabase":
+        await auth.supabase_send_code(email)
+        return {"sent": True, "dev_code": None}
     code = await auth.issue_code(db, email)
     sent = await send_code(email, code)
     # Without a mail provider the code is shown on screen so the flow can be tried locally.
@@ -42,11 +43,14 @@ async def request_code(body: EmailIn, db: AsyncSession = Depends(get_db)):
 
 @router.post("/auth/verify")
 async def verify(body: CodeIn, db: AsyncSession = Depends(get_db)):
-    if get_settings().auth_mode != "dev":
-        raise HTTPException(400, "Codes are checked by Supabase in this setup.")
     email = auth.normalise_email(body.email)
-    await auth.verify_code(db, email, body.code)
-    user = await auth.get_or_create_user(db, email)
+    auth.check_domain(email)
+    if get_settings().auth_mode == "supabase":
+        subject = await auth.supabase_verify_code(email, body.code)
+        user = await auth.get_or_create_user(db, email, subject)
+    else:
+        await auth.verify_code(db, email, body.code)
+        user = await auth.get_or_create_user(db, email)
     return {"token": auth.sign_session(user), "user": user_private(user)}
 
 

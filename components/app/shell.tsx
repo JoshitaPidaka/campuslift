@@ -244,3 +244,16 @@ export function AppShell({ children }: { children: ReactNode }) {
     </div>
   );
 }
+
+/** Shown while the shell streams in on routes whose URL is only known at request time. */
+export function ShellFallback() {
+  return (
+    <div className="min-h-svh">
+      <div className="sticky top-0 z-40 border-b border-porcelain/[0.06] bg-navy/85 pt-[env(safe-area-inset-top)]">
+        <div className="mx-auto flex h-16 max-w-[72rem] items-center px-4 sm:px-8">
+          <Logo />
+        </div>
+      </div>
+    </div>
+  );
+}

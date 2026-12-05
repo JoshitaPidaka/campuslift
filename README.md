@@ -57,7 +57,7 @@ Open http://localhost:3000. The site forwards `/api/*` to the backend on port 80
 | What | Setting |
 | --- | --- |
 | Supabase database | `CL_DATABASE_URL` = session-pooler URI with `+asyncpg` |
-| Supabase email login | `CL_AUTH_MODE=supabase`, `CL_SUPABASE_URL`, `CL_SUPABASE_ANON_KEY` (website side still to be wired; dev codes work meanwhile) |
+| Supabase email login | `CL_AUTH_MODE=supabase`, `CL_SUPABASE_URL`, `CL_SUPABASE_ANON_KEY`. In Supabase, add `{{ .Token }}` to the Magic Link email template, keep the code length at 6, and set up custom SMTP (the built-in sender has tight limits). |
 | College emails only | `CL_ALLOWED_EMAIL_DOMAIN=vitapstudent.ac.in` |
 | Real DigiLocker | Once the API Setu partner account is approved: `CL_DIGILOCKER_MODE=live`, client id, secret, redirect URI |
 | Separate API host | `API_URL` for the website build; `NEXT_PUBLIC_WS_URL` for live updates |
