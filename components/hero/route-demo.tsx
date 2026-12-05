@@ -455,7 +455,7 @@ export function RouteDemo({ className }: { className?: string }) {
                 <Ticket r={route} p={pin} />
                 <div className="mt-4 flex items-center gap-2">
                   <Button asChild className="flex-1">
-                    <Link href="/auth?role=passenger">
+                    <Link href="/auth?role=rider">
                       {d.book}
                       <ArrowRight aria-hidden="true" />
                     </Link>

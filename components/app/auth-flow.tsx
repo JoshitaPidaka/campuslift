@@ -61,7 +61,7 @@ export function AuthFlow() {
   const params = useSearchParams();
   const router = useRouter();
   const roleParam = params.get("role");
-  const role: Role = roleParam === "driver" || roleParam === "rider" ? roleParam : "login";
+  const role: Role = roleParam === "driver" ? "driver" : roleParam === "rider" || roleParam === "passenger" ? "rider" : "login";
   const next = params.get("next");
   const copy = COPY[role];
   const { signIn, setMe, me } = useSession();
@@ -84,6 +84,7 @@ export function AuthFlow() {
     emergency_phone: "",
   });
   const [agreed, setAgreed] = useState(false);
+  const verifying = useRef(false);
   const emailRef = useRef<HTMLInputElement>(null);
 
   const destination = () => {
@@ -138,7 +139,9 @@ export function AuthFlow() {
   }
 
   async function verify(value = code) {
-    if (value.length !== 6) return;
+    // Filling the boxes also fires onComplete, so ignore a second call while one is running
+    if (value.length !== 6 || verifying.current) return;
+    verifying.current = true;
     setError(null);
     setBusy(true);
     try {
@@ -156,6 +159,7 @@ export function AuthFlow() {
       setError((err as ApiError).message);
       setCode("");
     } finally {
+      verifying.current = false;
       setBusy(false);
     }
   }

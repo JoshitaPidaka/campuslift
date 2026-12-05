@@ -98,7 +98,7 @@ export function DeparturesBoard() {
         </ol>
 
         <Link
-          href="/auth?role=passenger"
+          href="/auth?role=rider"
           className="sign group mt-12 inline-flex min-h-11 items-center gap-2 text-xl text-sign underline decoration-2 underline-offset-[6px] hover:decoration-stone"
         >
           {b.cta}

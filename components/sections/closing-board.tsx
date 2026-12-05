@@ -18,7 +18,7 @@ export function ClosingBoard() {
         </h2>
         <div className="mt-8 flex w-full max-w-md flex-col gap-3 sm:flex-row">
           <Button asChild size="lg" className="flex-1">
-            <Link href="/auth?role=passenger">
+            <Link href="/auth?role=rider">
               {t.close.find}
               <ArrowRight aria-hidden="true" />
             </Link>

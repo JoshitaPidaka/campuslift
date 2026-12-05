@@ -151,7 +151,7 @@ export function HomeScreen() {
     },
     {
       key: "driver",
-      href: driverReady ? "/app/offer" : "/app/verify",
+      href: driverReady ? "/app/offer" : "/app/verify?next=/app/offer",
       eyebrow: "Going anyway?",
       title: "Offer a ride",
       body: driverReady
@@ -231,7 +231,7 @@ export function HomeScreen() {
           </motion.div>
           <div className="mt-7 grid gap-2">
             {intent === "driver" ? (
-              <Button size="lg" onClick={() => router.push(driverReady ? "/app/offer" : "/app/verify")}>
+              <Button size="lg" onClick={() => router.push(driverReady ? "/app/offer" : "/app/verify?next=/app/offer")}>
                 {driverReady ? "Offer a ride" : "Verify to offer rides"} <ArrowRight className="size-4" aria-hidden />
               </Button>
             ) : (

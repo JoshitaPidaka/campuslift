@@ -69,9 +69,11 @@ export function VerifyScreen() {
   async function connect() {
     setBusy("digilocker");
     try {
-      const r = await api<{ url: string }>("/verify/digilocker/start", { body: { return_to: next ?? "/app/verify" } });
+      // Come back here (keeping `next`) so a new driver can add their bike before moving on
+      const back = `/app/verify${next ? `?next=${encodeURIComponent(next)}` : ""}`;
+      const r = await api<{ url: string }>("/verify/digilocker/start", { body: { return_to: back } });
       try {
-        sessionStorage.setItem("cl.verify.next", next ?? "");
+        sessionStorage.setItem("cl.verify.next", back);
       } catch {}
       if (r.url.startsWith("http")) location.href = r.url;
       else router.push(r.url);
