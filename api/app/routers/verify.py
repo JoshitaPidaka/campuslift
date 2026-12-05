@@ -1,0 +1,261 @@
+"""Document verification: DigiLocker (API Setu OAuth with PKCE) and manual uploads checked by an admin.
+
+Sandbox mode stands in for DigiLocker until the API Setu partner account is approved: the web app
+shows a clearly marked practice consent screen and the API records sample issued documents.
+Switching CL_DIGILOCKER_MODE to "live" with the client id and secret uses the real service.
+"""
+
+import base64
+import hashlib
+import random
+import secrets
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from urllib.parse import urlencode
+
+import httpx
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
+from sqlalchemy import delete, select
+from sqlalchemy.orm import selectinload
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ..auth import admin_user, current_user
+from ..config import get_settings
+from ..db import get_db
+from ..models import DigilockerSession, Document, User
+from ..realtime import notify
+from ..schemas import ReviewIn, document_out, user_private
+
+router = APIRouter()
+
+KINDS = {
+    "driving_licence": "Driving licence",
+    "vehicle_rc": "Vehicle RC",
+    "insurance": "Bike insurance",
+    "college_id": "College ID",
+}
+DIGILOCKER_KINDS = ("driving_licence", "vehicle_rc", "insurance")
+# DigiLocker document type codes for the issued documents we accept
+DOCTYPES = {"DRVLC": "driving_licence", "RVCER": "vehicle_rc", "INSPL": "insurance", "MIPOL": "insurance"}
+MAX_UPLOAD = 5 * 1024 * 1024
+TYPES = {"application/pdf": ".pdf", "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
+
+
+def _mask(number: str) -> str:
+    n = "".join(ch for ch in number.upper() if ch.isalnum())
+    return ("•••• " + n[-4:]) if len(n) > 4 else n
+
+
+async def _upsert(db: AsyncSession, user: User, kind: str, **fields) -> Document:
+    doc = await db.scalar(select(Document).where(Document.user_id == user.id, Document.kind == kind))
+    if not doc:
+        doc = Document(user_id=user.id, kind=kind, source=fields.get("source", "upload"))
+        db.add(doc)
+    for k, v in fields.items():
+        setattr(doc, k, v)
+    doc.created_at = datetime.now(timezone.utc)
+    doc.reviewed_at = datetime.now(timezone.utc) if fields.get("status") == "verified" else None
+    return doc
+
+
+@router.get("/verify")
+async def status(user: User = Depends(current_user)):
+    s = get_settings()
+    return {
+        "digilocker_mode": s.digilocker_mode,
+        "documents": [document_out(d) for d in user.documents],
+        "kinds": KINDS,
+        "user": user_private(user),
+    }
+
+
+# ---------- DigiLocker ----------
+
+
+class StartIn(BaseModel):
+    return_to: str = "/app/verify"
+
+
+@router.post("/verify/digilocker/start")
+async def digilocker_start(body: StartIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    s = get_settings()
+    await db.execute(delete(DigilockerSession).where(DigilockerSession.created_at < datetime.now(timezone.utc) - timedelta(hours=1)))
+    state, verifier = secrets.token_urlsafe(24), secrets.token_urlsafe(64)[:96]
+    db.add(DigilockerSession(state=state, user_id=user.id, code_verifier=verifier))
+    await db.commit()
+    if s.digilocker_mode == "sandbox":
+        return {"mode": "sandbox", "url": f"/verify/digilocker/sandbox?state={state}"}
+    if not s.digilocker_client_id:
+        raise HTTPException(503, "DigiLocker is not set up yet. Upload your documents instead.")
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    q = urlencode(
+        {
+            "response_type": "code",
+            "client_id": s.digilocker_client_id,
+            "redirect_uri": s.digilocker_redirect_uri,
+            "state": state,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+        }
+    )
+    return {"mode": "live", "url": f"{s.digilocker_base}/1/authorize?{q}"}
+
+
+class CallbackIn(BaseModel):
+    state: str
+    code: str = ""
+    share: list[str] = list(DIGILOCKER_KINDS)  # sandbox only: what the student ticked on the consent screen
+
+
+@router.post("/verify/digilocker/callback")
+async def digilocker_callback(body: CallbackIn, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    s = get_settings()
+    sess = await db.get(DigilockerSession, body.state)
+    if not sess or sess.user_id != user.id or sess.created_at < datetime.now(timezone.utc) - timedelta(minutes=15):
+        raise HTTPException(400, "This DigiLocker link has expired. Start again.")
+    await db.delete(sess)
+
+    added: list[Document] = []
+    if s.digilocker_mode == "sandbox":
+        rnd = random.Random(user.id)
+        samples = {
+            "driving_licence": (f"AP{rnd.randint(10, 40)}{date.today().year - rnd.randint(1, 4)}{rnd.randint(1000000, 9999999)}", "Transport Department, Andhra Pradesh", date.today().replace(year=date.today().year + 15)),
+            "vehicle_rc": (f"AP{rnd.randint(10, 40)}{rnd.choice('ABCDEFGH')}{rnd.choice('ABCDEFGH')}{rnd.randint(1000, 9999)}", "Transport Department, Andhra Pradesh", date.today().replace(year=date.today().year + 12)),
+            "insurance": (f"POL{rnd.randint(10**8, 10**9 - 1)}", "Sample General Insurance", date.today() + timedelta(days=rnd.randint(90, 360))),
+        }
+        for kind in body.share:
+            if kind not in samples:
+                continue
+            number, issuer, valid = samples[kind]
+            added.append(
+                await _upsert(
+                    db, user, kind, source="digilocker", status="verified", number_masked=_mask(number),
+                    issuer=f"{issuer} (sandbox)", valid_till=valid, digilocker_uri=f"sandbox/{kind}", review_note="", file_path="",
+                )
+            )
+    else:
+        async with httpx.AsyncClient(timeout=20) as c:
+            tok = await c.post(
+                f"{s.digilocker_base}/1/token",
+                data={
+                    "grant_type": "authorization_code",
+                    "code": body.code,
+                    "client_id": s.digilocker_client_id,
+                    "client_secret": s.digilocker_client_secret,
+                    "redirect_uri": s.digilocker_redirect_uri,
+                    "code_verifier": sess.code_verifier,
+                },
+            )
+            if tok.status_code != 200:
+                raise HTTPException(400, "DigiLocker did not accept the sign-in. Try again.")
+            access = tok.json()["access_token"]
+            files = await c.get(f"{s.digilocker_base}/2/files/issued", headers={"Authorization": f"Bearer {access}"})
+        if files.status_code != 200:
+            raise HTTPException(502, "Could not read your DigiLocker documents. Try again.")
+        for item in files.json().get("items", []):
+            kind = DOCTYPES.get(item.get("doctype", ""))
+            if not kind:
+                continue
+            uri = item.get("uri", "")
+            added.append(
+                await _upsert(
+                    db, user, kind, source="digilocker", status="verified",
+                    number_masked=_mask(uri.split("-")[-1] if "-" in uri else uri), issuer=item.get("issuer", "")[:120],
+                    valid_till=None, digilocker_uri=uri[:200], review_note="", file_path="",
+                )
+            )
+    if not added:
+        await db.commit()
+        raise HTTPException(404, "No driving licence or RC was found in that DigiLocker account.")
+    await notify(db, user.id, "verified", "Documents verified with DigiLocker", ", ".join(KINDS[d.kind] for d in added), "/app/verify")
+    await db.commit()
+    await db.refresh(user)
+    return {"added": [document_out(d) for d in added], "user": user_private(user)}
+
+
+# ---------- uploads ----------
+
+
+@router.post("/verify/upload")
+async def upload(
+    kind: str = Form(...),
+    number: str = Form(default="", max_length=40),
+    file: UploadFile = File(...),
+    user: User = Depends(current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    if kind not in KINDS:
+        raise HTTPException(400, "Unknown document type.")
+    ext = TYPES.get(file.content_type or "")
+    if not ext:
+        raise HTTPException(400, "Upload a PDF, JPG, PNG or WebP.")
+    data = await file.read(MAX_UPLOAD + 1)
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(400, "Keep the file under 5 MB.")
+    folder = Path(get_settings().storage_dir) / user.id
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{kind}-{secrets.token_hex(6)}{ext}"
+    path.write_bytes(data)
+    doc = await _upsert(
+        db, user, kind, source="upload", status="pending", number_masked=_mask(number), issuer="",
+        valid_till=None, digilocker_uri="", review_note="", file_path=str(path),
+    )
+    admins = (await db.scalars(select(User.id).where(User.is_admin.is_(True)))).all()
+    for a in admins:
+        await notify(db, a, "review", "A document needs review", f"{KINDS[kind]} from {user.name or user.email}", "/app/admin")
+    await db.commit()
+    await db.refresh(user)
+    return {"document": document_out(doc), "user": user_private(user)}
+
+
+@router.get("/verify/documents/{doc_id}/file")
+async def document_file(doc_id: str, user: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    doc = await db.get(Document, doc_id)
+    if not doc or not doc.file_path or (doc.user_id != user.id and not user.is_admin):
+        raise HTTPException(404, "File not found.")
+    return FileResponse(doc.file_path)
+
+
+# ---------- admin review ----------
+
+
+@router.get("/admin/documents")
+async def review_queue(status: str = "pending", admin: User = Depends(admin_user), db: AsyncSession = Depends(get_db)):
+    rows = (
+        await db.scalars(
+            select(Document).options(selectinload(Document.user)).where(Document.status == status).order_by(Document.created_at).limit(100)
+        )
+    ).all()
+    return [{**document_out(d), "user": {"id": d.user.id, "name": d.user.name, "email": d.user.email, "phone": d.user.phone}} for d in rows]
+
+
+@router.post("/admin/documents/{doc_id}/review")
+async def review(doc_id: str, body: ReviewIn, admin: User = Depends(admin_user), db: AsyncSession = Depends(get_db)):
+    doc = await db.get(Document, doc_id)
+    if not doc:
+        raise HTTPException(404, "Document not found.")
+    doc.status, doc.review_note, doc.reviewed_at = body.status, body.note.strip(), datetime.now(timezone.utc)
+    title = f"{KINDS[doc.kind]} verified" if body.status == "verified" else f"{KINDS[doc.kind]} needs another look"
+    await notify(db, doc.user_id, "review", title, body.note.strip(), "/app/verify")
+    await db.commit()
+    return document_out(doc)
+
+
+@router.get("/admin/stats")
+async def stats(admin: User = Depends(admin_user), db: AsyncSession = Depends(get_db)):
+    from sqlalchemy import func
+
+    from ..models import Booking, Trip
+
+    async def count(model, *where):
+        return await db.scalar(select(func.count()).select_from(model).where(*where)) or 0
+
+    return {
+        "people": await count(User, User.is_demo.is_(False)),
+        "open_trips": await count(Trip, Trip.status == "open"),
+        "bookings": await count(Booking),
+        "completed": await count(Booking, Booking.status == "completed"),
+        "pending_documents": await count(Document, Document.status == "pending"),
+    }

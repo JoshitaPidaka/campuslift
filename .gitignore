@@ -42,3 +42,9 @@ next-env.d.ts
 
 # installed agent skills (large, third-party)
 /.claude/skills/
+
+# API
+api/.venv/
+api/.env
+api/storage/
+__pycache__/
