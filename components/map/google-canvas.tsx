@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { fallBack, HOME, loadGoogle } from "@/lib/client/geo";
+import { countMapLoad, fallBack, HOME, loadGoogle } from "@/lib/client/geo";
 import { cn } from "@/lib/utils";
 import { paintMarker, type MapMarker, type MapProps, type MapTone } from "./map-shared";
 
@@ -126,6 +126,7 @@ export function GoogleCanvas({
         if (cancelled || !el.current) return;
         gRef.current = g;
         Marker.current = htmlMarkerClass(g);
+        countMapLoad();
         const map = new Map(el.current, {
           center: HOME,
           zoom: 11,

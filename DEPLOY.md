@@ -81,21 +81,26 @@ OpenStreetMap, which misses many shops, colleges and landmarks around Vijayawada
 Google Maps key, search, location names and every map in the app use Google. (Google's terms don't
 allow its places on another company's map, so the maps switch too.)
 
-1. [console.cloud.google.com](https://console.cloud.google.com) → create a project, e.g. `campuslift`
-   → **Billing** → link a billing account. Google asks for a card, but each service has a free
-   monthly allowance in India, which a campus app stays well inside.
-2. **APIs & Services → Library** → enable **Maps JavaScript API**, **Places API (New)** and
-   **Geocoding API**.
-3. **Google Maps Platform → Keys & Credentials → Create credentials → API key**, then edit the key:
-   - **Application restrictions → Websites**: `https://campuslift-weld.vercel.app/*`,
-     `http://localhost:3000/*`, and later your own domain (`https://yourname.com/*`,
-     `https://www.yourname.com/*`).
-   - **API restrictions → Restrict key**: the three APIs above.
-4. Put a ceiling on cost: **APIs & Services → (each API) → Quotas** → lower the requests-per-day
-   limits (for example 1,000 a day each). Quotas stop usage; a **Billing → Budgets & alerts** budget
-   (say ₹500) only emails you.
-5. **Vercel → campuslift-api → Settings → Environment Variables** → `CL_GOOGLE_MAPS_KEY` = the key,
+1. [console.cloud.google.com/billing](https://console.cloud.google.com/billing) → create a billing
+   account (country India, your details, a card). Google asks for a card, but each service has a
+   free monthly allowance in India (70,000 calls), and the app stays under it (see below).
+2. Open [shell.cloud.google.com](https://shell.cloud.google.com), paste all of
+   `scripts/google-maps-setup.sh` and press Enter. It creates a project, links the billing
+   account, turns on **Maps JavaScript API**, **Places API (New)** and **Geocoding API**, and makes
+   a key that works only on `https://campuslift-weld.vercel.app` (and localhost) and only for those
+   three services. It prints the key at the end.
+   (By hand instead: enable the three APIs, create an API key under **Keys & Credentials**, and
+   restrict it to those websites and those APIs.)
+3. **Vercel → campuslift-api → Settings → Environment Variables** → `CL_GOOGLE_MAPS_KEY` = the key,
    for Production → redeploy the API.
+4. Optional: **Billing → Budgets & alerts** → a ₹100 budget, so Google emails you if anything is
+   ever charged.
+
+**No bill by design:** the app counts its own Google calls each month (table `map_usage`) and
+stops using Google for a kind of call once it reaches `CL_GOOGLE_MONTHLY_CAP` (60,000, below
+Google's 70,000 free). It then uses the free maps until the month ends. Each kind is counted
+separately: map loads, search typing, picked places and location names. When you add your own
+domain, add it to the key's website list (**Keys & Credentials → campuslift-web**).
 
 Check: open **Find a ride**. The map shows the Google logo in its corner, and searching "Benz
 Circle" lists Google results with "Results from Google Maps" under them.

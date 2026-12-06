@@ -1,9 +1,13 @@
 """Places, routes, publishing trips, searching for a seat and ride requests."""
 
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
+from typing import Literal
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import geo
@@ -20,7 +24,7 @@ from ..common import (
     today,
 )
 from ..db import get_db
-from ..models import Booking, RideRequest, Trip, TripPin, User
+from ..models import Booking, MapUsage, RideRequest, Trip, TripPin, User
 from ..realtime import notify
 from ..trust import driver_stats, zone_for, zones
 from ..schemas import (
@@ -43,11 +47,47 @@ PIN_SNAP_KM = 0.6  # a pickup pin must sit on, or right next to, the chosen road
 # ---------- places and routes ----------
 
 
+def _billing_month() -> str:
+    """Google bills by calendar month in US Pacific time."""
+    try:
+        zone = ZoneInfo("America/Los_Angeles")
+    except Exception:
+        zone = timezone(timedelta(hours=-8))
+    return datetime.now(zone).strftime("%Y-%m")
+
+
 @router.get("/geo/config")
-async def geo_config():
-    """The Google Maps browser key, when one is set. It is public by design: Google limits it to
-    the website's own address, so it can't be used from anywhere else."""
-    return {"google_maps_key": get_settings().google_maps_key.strip()}
+async def geo_config(db: AsyncSession = Depends(get_db)):
+    """The Google Maps browser key, when one is set, and which kinds of Google call have used up
+    this month's free allowance. The key is public by design: Google limits it to the website's
+    own address, so it can't be used from anywhere else."""
+    s = get_settings()
+    key = s.google_maps_key.strip()
+    used_up: list[str] = []
+    if key:
+        rows = await db.execute(select(MapUsage.kind, MapUsage.count).where(MapUsage.month == _billing_month()))
+        used_up = sorted(kind for kind, n in rows.all() if n >= s.google_monthly_cap)
+        if "map" in used_up:
+            key = ""  # Google's places may only be shown on Google maps, so everything goes free
+    return {"google_maps_key": key, "used_up": used_up}
+
+
+class MapUseIn(BaseModel):
+    kind: Literal["map", "autocomplete", "place", "geocode"]
+
+
+@router.post("/geo/use")
+async def geo_use(body: MapUseIn, _: User = Depends(current_user), db: AsyncSession = Depends(get_db)):
+    """Count one Google call. "ok": false once this month's cap for that kind is reached."""
+    stmt = (
+        pg_insert(MapUsage)
+        .values(month=_billing_month(), kind=body.kind, count=1)
+        .on_conflict_do_update(index_elements=[MapUsage.month, MapUsage.kind], set_={"count": MapUsage.count + 1})
+        .returning(MapUsage.count)
+    )
+    n = (await db.execute(stmt)).scalar_one()
+    await db.commit()
+    return {"ok": n <= get_settings().google_monthly_cap}
 
 
 @router.get("/geo/places")

@@ -54,6 +54,9 @@ class Settings(BaseSettings):
     # its maps with Google (in the browser, so the key must be restricted to the site's address).
     # Without one it uses the free stack below: Nominatim for places, OSRM for routes.
     google_maps_key: str = ""
+    # Google gives 70,000 free a month for each kind of call in India. The website counts its own
+    # calls and goes back to the free maps for the rest of the month once a kind reaches this.
+    google_monthly_cap: int = 60000
     nominatim_url: str = "https://nominatim.openstreetmap.org"
     osrm_url: str = "https://router.project-osrm.org"
     http_user_agent: str = "CampusLift/1.0 (student bike ride sharing)"

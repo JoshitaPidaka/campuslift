@@ -309,3 +309,14 @@ class PickupZone(Base):
     lng: Mapped[float] = mapped_column(Float)
     approved: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class MapUsage(Base):
+    """Google Maps calls made this month, counted so the website stops using Google before its
+    free monthly allowance runs out."""
+
+    __tablename__ = "map_usage"
+
+    month: Mapped[str] = mapped_column(String(7), primary_key=True)  # "2026-12", Google's billing month
+    kind: Mapped[str] = mapped_column(String(16), primary_key=True)  # map | autocomplete | place | geocode
+    count: Mapped[int] = mapped_column(Integer, default=0)

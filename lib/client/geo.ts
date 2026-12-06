@@ -20,8 +20,16 @@ export const useMapProvider = create<{ provider: MapProvider }>(() => ({ provide
 export const HOME = { lat: 16.47, lng: 80.53 };
 const BIAS_RADIUS_M = 50_000; // the most Google accepts for a search bias circle
 
-let keyP: Promise<string> | null = null;
+type Kind = "map" | "autocomplete" | "place" | "geocode";
+type Config = { key: string; usedUp: Kind[] };
+
+let configP: Promise<Config> | null = null;
 let googleP: Promise<typeof google> | null = null;
+
+// When Google refuses a service (say Places is not switched on for the key), or this month's free
+// allowance for it is used up, stop asking Google for the rest of the visit.
+const refused = { places: false, geocoder: false };
+const isRefusal = (e: unknown) => /denied|not authori[sz]ed|permission|api key|billing/i.test(String((e as Error)?.message ?? e));
 
 /** Drop to the free maps for the rest of this page load. */
 export function fallBack(reason: string) {
@@ -29,12 +37,37 @@ export function fallBack(reason: string) {
   useMapProvider.setState({ provider: "osm" });
 }
 
-function googleKey() {
-  keyP ??= api<{ google_maps_key: string }>("/geo/config")
-    .then((c) => c.google_maps_key || "")
-    .catch(() => "");
-  return keyP;
+function config() {
+  configP ??= api<{ google_maps_key: string; used_up?: Kind[] }>("/geo/config")
+    .then((c) => {
+      const usedUp = c.used_up ?? [];
+      if (usedUp.includes("autocomplete") || usedUp.includes("place")) refused.places = true;
+      if (usedUp.includes("geocode")) refused.geocoder = true;
+      return { key: c.google_maps_key || "", usedUp };
+    })
+    .catch(() => ({ key: "", usedUp: [] }));
+  return configP;
 }
+const googleKey = () => config().then((c) => c.key);
+
+/**
+ * Count one Google call with the API, which keeps a monthly tally. Once a kind reaches the cap
+ * (set below Google's free allowance) the website stops using Google for it, so there is no bill.
+ * The count runs alongside the call rather than delaying it.
+ */
+function meter(kind: Kind) {
+  api<{ ok: boolean }>("/geo/use", { body: { kind } })
+    .then((r) => {
+      if (r.ok) return;
+      if (kind === "map") fallBack("this month's free Google map loads are used up");
+      else if (kind === "geocode") refused.geocoder = true;
+      else refused.places = true;
+    })
+    .catch(() => {});
+}
+
+/** Each Google map drawn is one map load on Google's bill. */
+export const countMapLoad = () => meter("map");
 
 /** Decide once per page load which provider to use. */
 export function initMaps() {
@@ -77,11 +110,6 @@ export function loadGoogle(): Promise<typeof google> {
 /** A search result. Google results get their coordinates only when picked. */
 export type PlaceHit = Place & { id: string; source: "google" | "osm"; resolve?: () => Promise<Place> };
 
-// When Google refuses one service (say Places is not switched on for the key), stop asking it
-// for the rest of the visit instead of waiting on a refusal every time.
-const refused = { places: false, geocoder: false };
-const isRefusal = (e: unknown) => /denied|not authori[sz]ed|permission|api key|billing/i.test(String((e as Error)?.message ?? e));
-
 let session: google.maps.places.AutocompleteSessionToken | null = null;
 
 async function googleSearch(q: string): Promise<PlaceHit[]> {
@@ -89,6 +117,7 @@ async function googleSearch(q: string): Promise<PlaceHit[]> {
   const { AutocompleteSuggestion, AutocompleteSessionToken } = (await g.maps.importLibrary("places")) as google.maps.PlacesLibrary;
   // One session covers the typing and the pick, which Google bills as a single lookup
   session ??= new AutocompleteSessionToken();
+  meter("autocomplete");
   const { suggestions } = await AutocompleteSuggestion.fetchAutocompleteSuggestions({
     input: q,
     sessionToken: session,
@@ -113,6 +142,7 @@ async function googleSearch(q: string): Promise<PlaceHit[]> {
         lng: NaN,
         resolve: async () => {
           const place = p.toPlace();
+          meter("place");
           // location and address only: Google's cheapest tier of place details
           await place.fetchFields({ fields: ["location", "formattedAddress"] });
           session = null;
@@ -221,10 +251,13 @@ async function googleReverse(lat: number, lng: number): Promise<Place> {
   const geocoder = new Geocoder();
   const location = { lat, lng };
   let res: google.maps.GeocoderResponse;
+  meter("geocode");
   try {
     // Landmark descriptions ("Near Benz Circle") are available across India at no extra cost
     res = await geocoder.geocode({ location, language: "en", region: "in", extraComputations: ["ADDRESS_DESCRIPTORS" as google.maps.ExtraGeocodeComputationString] });
-  } catch {
+  } catch (e) {
+    if (isRefusal(e)) throw e;
+    meter("geocode");
     res = await geocoder.geocode({ location, language: "en", region: "in" });
   }
   return describeSpot(location, res.results, res.address_descriptor);
