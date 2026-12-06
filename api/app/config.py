@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     jwt_secret: str = DEFAULT_SECRET
     session_days: int = 30
     allowed_email_domain: str = ""  # e.g. "vitapstudent.ac.in" to restrict sign-up
+    # Logging in with a code sent to this domain proves the person studies there, so their
+    # student check is done without uploading an ID card. Empty turns this off.
+    student_email_domain: str = "vitapstudent.ac.in"
     admin_emails: str = ""  # comma separated; these accounts can review documents
 
     # Login emails in dev mode. With a Resend key the code is emailed; without one it is
