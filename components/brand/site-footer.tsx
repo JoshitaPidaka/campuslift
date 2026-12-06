@@ -49,8 +49,8 @@ export function SiteFooter() {
       <div className="mx-auto max-w-6xl px-4 pt-14 pb-8 sm:px-8">
         <div className="grid gap-10 sm:grid-cols-2 md:grid-cols-[1.2fr_repeat(3,minmax(0,1fr))_minmax(0,1.4fr)]">
           <div>
-            <span className="inline-flex items-center gap-2">
-              <LogoMark />
+            <span className="inline-flex items-center gap-2.5">
+              <LogoMark className="drop-shadow-[0_0_0.6px_rgb(255_255_255_/_0.55)]" />
               <span className="text-[1.3rem] leading-none font-extrabold tracking-[-0.04em]">CampusLift</span>
             </span>
             <p className="mt-3 max-w-[24ch] text-porcelain/70">{f.tagline}</p>
