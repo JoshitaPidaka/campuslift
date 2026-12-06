@@ -13,6 +13,9 @@ export interface PublicUser {
   initials: string;
   programme: string;
   driver_verified: boolean;
+  /** Aadhaar checked */
+  id_verified: boolean;
+  /** Optional college ID checked */
   student_verified: boolean;
   vehicle: Vehicle | null;
   is_demo: boolean;
@@ -21,6 +24,13 @@ export interface PublicUser {
 export interface Me extends PublicUser {
   email: string;
   phone: string;
+  phone_verified: boolean;
+  date_of_birth: string | null;
+  adult: boolean;
+  terms_accepted_at: string | null;
+  created_at: string;
+  prefs: { location_sharing: boolean };
+  student_status: DocStatus;
   gender: string;
   women_only: boolean;
   emergency_name: string;
@@ -75,17 +85,37 @@ export interface Trip {
   duration_min: number;
   seats: number;
   fare: number;
+  fare_negotiable: boolean;
+  estimated_fare: number;
+  features: Feature[];
   note: string;
   women_only: boolean;
   status: string;
-  pins: Pin[];
+  pins: (Pin & { zone?: Zone | null })[];
   route?: LngLat[];
+}
+
+export type Feature = "spare_helmet" | "quiet" | "bag_space";
+
+export interface Zone {
+  name: string;
+  approved: boolean;
+  note: string;
+}
+
+export interface DriverStats {
+  rating: number | null;
+  ratings: number;
+  completed: number;
+  responds_min: number | null;
+  cancel_percent: number | null;
 }
 
 export interface TripDetail extends Trip {
   date: string | null;
   seats_left: number;
   my_booking_id: string | null;
+  driver_stats: DriverStats;
 }
 
 export interface MyTrip extends Trip {
@@ -109,6 +139,8 @@ export interface Booking {
   rider: PublicUser;
   trip: Trip;
   rating: number | null;
+  rating_tags: string[];
+  helmet_checked: boolean;
   created_at: string;
   live?: LiveLocation | null;
   driver_phone?: string;
@@ -119,8 +151,13 @@ export interface SearchCard {
   trip_id: string;
   date: string;
   driver: PublicUser;
+  driver_stats: DriverStats | null;
   fare: number;
-  pickup: Pin & { time: string };
+  fare_negotiable: boolean;
+  estimated_fare: number;
+  features: Feature[];
+  arrive_time: string;
+  pickup: Pin & { time: string; zone: Zone | null };
   walk_km: number;
   walk_min: number;
   destination: string;
@@ -142,6 +179,51 @@ export interface RideRequest {
   window_end: string;
   note: string;
   status: string;
+  fare_negotiable: boolean;
+  estimated_fare: number;
+}
+
+export interface Trust {
+  completed: number;
+  as_driver: number;
+  as_rider: number;
+  rating: { average: number; count: number } | null;
+  on_time: { percent: number; of: number } | null;
+  tags: { tag: string; count: number }[];
+  responds_min: number | null;
+}
+
+export interface AuthSession {
+  id: string;
+  device: string;
+  city: string;
+  last_seen_at: string;
+  created_at: string;
+  current: boolean;
+  stale: boolean;
+}
+
+export type ReportStatus = "open" | "in_progress" | "resolved";
+
+export interface Report {
+  id: string;
+  case: string;
+  category: string;
+  category_label: string;
+  priority: "normal" | "urgent";
+  body: string;
+  booking_id: string | null;
+  status: ReportStatus;
+  admin_note: string;
+  created_at: string;
+  updated_at: string;
+  user?: PublicUser & { email: string; phone: string };
+}
+
+export interface PickupZone extends Zone {
+  id: string;
+  lat: number;
+  lng: number;
 }
 
 export interface Summary {

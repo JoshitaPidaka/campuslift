@@ -2,31 +2,50 @@
 
 from datetime import date, time
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, model_validator
 
 from .models import Booking, Document, RideRequest, Trip, TripPin, User
+from .geo import fare_for, haversine_km
 from .screening import screening_out
 
-DRIVER_DOCS = ("driving_licence", "vehicle_rc")
-RIDER_DOCS = ("college_id",)
+# What has to be verified. Everyone proves who they are with Aadhaar; drivers add their licence and
+# RC. A college ID and bike insurance are optional extras.
+ID_DOCS = ("aadhaar",)
+DRIVER_DOCS = ("aadhaar", "driving_licence", "vehicle_rc")
+RIDER_DOCS = ID_DOCS
+OPTIONAL_DOCS = ("college_id", "insurance")
+
+# Things a driver can tick when offering a ride, and what riders can say about a ride afterwards
+FEATURES = ("spare_helmet", "quiet", "bag_space")
+RATING_TAGS = ("on_time", "clear_communication", "respectful", "easy_pickup", "safe_riding")
+GENDERS = ("man", "woman", "other")
 
 
 # ---------- requests ----------
 
 
-class EmailIn(BaseModel):
-    email: EmailStr
+class LoginIn(BaseModel):
+    """Either an email address or a mobile number."""
+
+    email: EmailStr | None = None
+    phone: str | None = Field(default=None, max_length=20)
+
+    @model_validator(mode="after")
+    def one_of(self):
+        if bool(self.email) == bool(self.phone):
+            raise ValueError("Give an email address or a mobile number.")
+        return self
 
 
-class CodeIn(BaseModel):
-    email: EmailStr
+class CodeIn(LoginIn):
     code: str = Field(min_length=6, max_length=6)
 
 
 class ProfileIn(BaseModel):
     name: str = Field(min_length=2, max_length=80)
     phone: str = Field(default="", max_length=20)
-    gender: str = Field(default="", max_length=20)
+    gender: str = Field(default="", pattern="^(man|woman|other|)$")
+    date_of_birth: date | None = None
     programme: str = Field(default="", max_length=80)
     women_only: bool = False
     emergency_name: str = Field(default="", max_length=80)
@@ -62,6 +81,8 @@ class TripIn(BaseModel):
     pins: list[PinIn] = Field(min_length=1, max_length=6)
     seats: int = Field(default=1, ge=1, le=1)  # one pillion seat on a motorbike
     fare: int = Field(ge=10, le=50)
+    fare_negotiable: bool = False
+    features: list[str] = Field(default_factory=list, max_length=len(FEATURES))
     note: str = Field(default="", max_length=280)
     women_only: bool = False
     accept_declaration: bool
@@ -91,14 +112,17 @@ class RideRequestIn(BaseModel):
     window_start: time
     window_end: time
     note: str = Field(default="", max_length=280)
+    fare_negotiable: bool = True
 
 
 class OtpIn(BaseModel):
     otp: str = Field(min_length=4, max_length=4)
+    helmet_checked: bool = False  # both people are wearing helmets
 
 
 class RatingIn(BaseModel):
     rating: int = Field(ge=1, le=5)
+    tags: list[str] = Field(default_factory=list, max_length=len(RATING_TAGS))
 
 
 class ReviewIn(BaseModel):
@@ -110,12 +134,19 @@ class ReviewIn(BaseModel):
 
 
 def first_name(u: User) -> str:
-    return (u.name or u.email.split("@")[0]).split()[0].capitalize()
+    base = u.name or (u.email or "").split("@")[0] or "Member"
+    return (base.split() or ["Member"])[0].capitalize()
 
 
 def initials(u: User) -> str:
-    parts = (u.name or u.email).split()
+    parts = (u.name or u.email or "?").split()
     return ("".join(p[0] for p in parts[:2]) or "?").upper()
+
+
+def age_on(dob: date | None, d: date) -> int | None:
+    if not dob:
+        return None
+    return d.year - dob.year - ((d.month, d.day) < (dob.month, dob.day))
 
 
 def doc_status(u: User, kinds: tuple[str, ...]) -> str:
@@ -137,7 +168,8 @@ def user_public(u: User) -> dict:
         "initials": initials(u),
         "programme": u.programme,
         "driver_verified": doc_status(u, DRIVER_DOCS) == "verified",
-        "student_verified": doc_status(u, RIDER_DOCS) == "verified",
+        "id_verified": doc_status(u, ID_DOCS) == "verified",
+        "student_verified": doc_status(u, ("college_id",)) == "verified",
         "vehicle": vehicle_out(u.vehicle),
         "is_demo": u.is_demo,
     }
@@ -148,19 +180,29 @@ def vehicle_out(v) -> dict | None:
 
 
 def user_private(u: User) -> dict:
+    from .common import today
+
+    age = age_on(u.date_of_birth, today())
     return {
         **user_public(u),
-        "email": u.email,
+        "email": u.email or "",
         "phone": u.phone,
+        "phone_verified": u.phone_verified,
+        "date_of_birth": u.date_of_birth,
+        "adult": age is not None and age >= 18,
         "gender": u.gender,
         "women_only": u.women_only,
         "emergency_name": u.emergency_name,
         "emergency_phone": u.emergency_phone,
         "terms_accepted": u.terms_accepted_at is not None,
+        "terms_accepted_at": u.terms_accepted_at,
+        "created_at": u.created_at,
+        "prefs": {"location_sharing": (u.prefs or {}).get("location_sharing", True)},
         "onboarded": bool(u.name and u.terms_accepted_at),
         "is_admin": u.is_admin,
         "rider_status": doc_status(u, RIDER_DOCS),
         "driver_status": doc_status(u, DRIVER_DOCS),
+        "student_status": doc_status(u, ("college_id",)),
     }
 
 
@@ -198,6 +240,9 @@ def trip_out(t: Trip, with_route: bool = True) -> dict:
         "duration_min": t.duration_min,
         "seats": t.seats,
         "fare": t.fare,
+        "fare_negotiable": t.fare_negotiable,
+        "estimated_fare": fare_for(t.distance_km),
+        "features": [f for f in (t.features or []) if f in FEATURES],
         "note": t.note,
         "women_only": t.women_only,
         "status": t.status,
@@ -225,6 +270,8 @@ def booking_out(b: Booking, viewer: User) -> dict:
         "rider": user_public(b.rider),
         "trip": trip_out(b.trip),
         "rating": b.rider_rating,
+        "rating_tags": b.rating_tags or [],
+        "helmet_checked": b.helmet_checked,
         "created_at": b.created_at,
     }
 
@@ -239,5 +286,8 @@ def ride_request_out(r: RideRequest) -> dict:
         "window_start": r.window_start.strftime("%H:%M"),
         "window_end": r.window_end.strftime("%H:%M"),
         "note": r.note,
+        "fare_negotiable": r.fare_negotiable,
+        # Straight-line distance stretched by a typical road factor; the driver's route decides
+        "estimated_fare": fare_for(haversine_km(r.from_lat, r.from_lng, r.to_lat, r.to_lng) * 1.3),
         "status": r.status,
     }

@@ -13,7 +13,7 @@ from sqlalchemy.engine import make_url
 from . import models  # noqa: F401  (registers the tables)
 from .config import get_settings
 from .db import Base, engine
-from .routers import account, bookings, live, rides, verify
+from .routers import account, admin, bookings, live, rides, safety, verify
 from .screening import provider_status
 from .seed import seed_demo
 from .storage import ensure_bucket
@@ -35,6 +35,26 @@ async def _lock_public_tables(conn) -> None:
         await conn.execute(text(f'alter table public."{name}" enable row level security'))
 
 
+# Columns added after the first release. create_all only creates missing tables, so existing
+# databases get these here. Every statement is safe to run again.
+UPGRADES = [
+    "alter table users alter column email drop not null",
+    "alter table users add column if not exists phone_verified boolean not null default false",
+    "alter table users add column if not exists date_of_birth date",
+    "alter table users add column if not exists prefs json not null default '{}'",
+    "alter table users add column if not exists tokens_valid_after timestamptz",
+    "create index if not exists ix_users_phone on users (phone)",
+    "alter table trips add column if not exists fare_negotiable boolean not null default false",
+    "alter table trips add column if not exists features json not null default '[]'",
+    "alter table bookings add column if not exists rating_tags json not null default '[]'",
+    "alter table bookings add column if not exists responded_at timestamptz",
+    "alter table bookings add column if not exists started_at timestamptz",
+    "alter table bookings add column if not exists helmet_checked boolean not null default false",
+    "alter table ride_requests add column if not exists fare_negotiable boolean not null default true",
+    "alter table bookings add column if not exists cancelled_by varchar(10) not null default ''",
+]
+
+
 async def prepare() -> None:
     """Check settings and create missing tables. Runs once per server process (or function instance)."""
     global _ready
@@ -51,6 +71,8 @@ async def prepare() -> None:
         try:
             async with engine.begin() as conn:
                 await conn.run_sync(Base.metadata.create_all)
+                for sql in UPGRADES:
+                    await conn.execute(text(sql))
                 if "supabase" in (url.host or ""):
                     await _lock_public_tables(conn)
         except (OSError, asyncio.TimeoutError) as e:
@@ -99,7 +121,7 @@ async def ensure_prepared(request: Request, call_next):
     return await call_next(request)
 
 
-for r in (account.router, rides.router, bookings.router, verify.router, live.router):
+for r in (account.router, rides.router, bookings.router, verify.router, live.router, safety.router, admin.router):
     app.include_router(r, prefix="/api")
 
 

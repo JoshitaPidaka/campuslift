@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, BadgeCheck, Bike, Clock, Route as RouteIcon } from "lucide-react";
+import { ArrowLeft, ArrowRight, BadgeCheck, Clock3, HardHat, IndianRupee, MessageSquareQuote, ShieldCheck, Star, XCircle } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -8,10 +8,10 @@ import { useEffect, useMemo, useState } from "react";
 import { MapView, type MapMarker } from "@/components/map/map-view";
 import { Button } from "@/components/ui/button";
 import { api, type ApiError } from "@/lib/client/api";
-import { clock, relDay, repeatLabel } from "@/lib/client/format";
+import { clock, FEATURE_LABEL, relDay, repeatLabel } from "@/lib/client/format";
 import type { Booking, LngLat, TripDetail } from "@/lib/client/types";
 import { cn } from "@/lib/utils";
-import { Avatar, Empty, Field, Panel, SampleTag, Skeleton, Spinner, TextArea } from "./kit";
+import { Avatar, Badge, Empty, Field, Panel, SampleTag, Skeleton, Spinner, TextArea } from "./kit";
 
 const addMin = (hhmm: string, m: number) => {
   const [h, mm] = hhmm.split(":").map(Number);
@@ -82,6 +82,7 @@ export function RideDetail() {
     );
 
   const v = trip.driver.vehicle;
+  const stats = trip.driver_stats;
   const unavailable = !trip.date ? "This ride has no upcoming days." : trip.seats_left <= 0 ? "The seat on this day is taken." : null;
 
   return (
@@ -117,48 +118,101 @@ export function RideDetail() {
         <AnimatePresence mode="wait" initial={false}>
           {!review ? (
             <motion.div key="detail" initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16, transition: { duration: 0.14 } }} className="mt-6 grid gap-5">
-              <Panel className="grid gap-4">
+              <Panel className="grid gap-5 bg-navy-2/60">
                 <div className="flex items-center gap-3.5">
                   <Avatar user={trip.driver} size={52} />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="text-lg font-bold">{trip.driver.name}</p>
+                      {trip.driver.driver_verified && (
+                        <Badge tone="ok">
+                          <BadgeCheck aria-hidden /> Verified
+                        </Badge>
+                      )}
                       {trip.driver.is_demo && <SampleTag />}
                     </div>
-                    <p className="truncate text-sm text-porcelain/55">{trip.driver.programme || "Student"}</p>
+                    <p className="truncate text-sm text-porcelain/55">{v ? [v.make_model, v.colour, v.plate].filter(Boolean).join(" · ") : "Bike not added"}</p>
+                    <p className="mt-1 flex flex-wrap items-center gap-x-3 text-xs font-semibold text-porcelain/55">
+                      <span className="inline-flex items-center gap-1">
+                        <Star className="size-3.5 fill-mauve text-mauve" aria-hidden />
+                        {stats?.rating ? `${stats.rating.toFixed(1)} · ${stats.ratings} rating${stats.ratings === 1 ? "" : "s"}` : "New driver"}
+                      </span>
+                      {stats?.responds_min && (
+                        <span className="inline-flex items-center gap-1">
+                          <Clock3 className="size-3.5" aria-hidden /> responds ~{stats.responds_min} min
+                        </span>
+                      )}
+                    </p>
                   </div>
                 </div>
-                <dl className="grid grid-cols-2 gap-3 text-sm">
-                  <div className="rounded-2xl bg-navy-2/70 p-3.5">
-                    <dt className="flex items-center gap-1.5 text-porcelain/50">
-                      <Bike className="size-3.5" aria-hidden /> Bike
-                    </dt>
-                    <dd className="mt-1 font-semibold">{v ? `${v.make_model}${v.colour ? `, ${v.colour}` : ""}` : "Not added"}</dd>
+
+                {/* Timeline */}
+                <ol className="relative grid gap-4 pl-7">
+                  <span aria-hidden className="absolute top-2 bottom-2 left-[0.53rem] w-px bg-gradient-to-b from-porcelain/30 via-mauve/60 to-porcelain/30" />
+                  {[
+                    { t: trip.depart_time, label: `Leaves ${trip.origin.label}`, sub: trip.route_label, kind: "end" },
+                    ...(pin ? [{ t: addMin(trip.depart_time, pin.offset_min), label: `Your pickup · ${pin.label}`, sub: pin.zone?.approved ? "Approved pickup zone" : "Pin chosen by the driver", kind: "pin" }] : []),
+                    { t: addMin(trip.depart_time, trip.duration_min), label: `Arrives ${trip.destination.label}`, sub: `${trip.distance_km} km · ${trip.duration_min} min`, kind: "end" },
+                  ].map((row, i) => (
+                    <li key={i} className="relative">
+                      <span
+                        aria-hidden
+                        className={cn(
+                          "absolute top-1 -left-7 grid size-[1.1rem] place-items-center rounded-full ring-4 ring-navy-2",
+                          row.kind === "pin" ? "bg-mauve" : "bg-porcelain/70",
+                        )}
+                      />
+                      <p className="flex items-baseline gap-3">
+                        <span className={cn("figures w-[4.6rem] shrink-0 font-extrabold", row.kind === "pin" && "text-mauve")}>{clock(row.t)}</span>
+                        <span className="min-w-0 font-semibold">{row.label}</span>
+                      </p>
+                      <p className="ml-[5.35rem] text-xs text-porcelain/50">{row.sub}</p>
+                    </li>
+                  ))}
+                </ol>
+
+                {trip.note && (
+                  <div className="rounded-2xl bg-porcelain/[0.04] px-4 py-3.5 ring-1 ring-porcelain/[0.06] ring-inset">
+                    <p className="flex items-center gap-1.5 text-xs font-semibold text-porcelain/50">
+                      <MessageSquareQuote className="size-3.5" aria-hidden /> Driver note
+                    </p>
+                    <p className="mt-1 text-sm leading-relaxed text-porcelain/85">{trip.note}</p>
                   </div>
-                  <div className="rounded-2xl bg-navy-2/70 p-3.5">
-                    <dt className="flex items-center gap-1.5 text-porcelain/50">
-                      <BadgeCheck className="size-3.5" aria-hidden /> Licence and RC
+                )}
+
+                <dl className="grid grid-cols-3 gap-2.5 text-sm">
+                  <div className="rounded-2xl bg-porcelain/[0.04] p-3.5 ring-1 ring-porcelain/[0.05] ring-inset">
+                    <dt className="flex items-center gap-1 text-xs text-porcelain/50">
+                      <IndianRupee className="size-3.5" aria-hidden /> Cost share
                     </dt>
-                    <dd className={cn("mt-1 font-semibold", trip.driver.driver_verified ? "text-[#b6d3bf]" : "text-porcelain/60")}>
-                      {trip.driver.driver_verified ? "Verified" : "Not verified"}
-                    </dd>
+                    <dd className="figures mt-1 text-lg leading-tight font-extrabold">₹{pin?.fare ?? trip.fare}</dd>
+                    <dd className={cn("text-[11px] font-bold", trip.fare_negotiable ? "text-ok" : "text-porcelain/45")}>{trip.fare_negotiable ? "Negotiable" : "Fixed"}</dd>
                   </div>
-                  <div className="rounded-2xl bg-navy-2/70 p-3.5">
-                    <dt className="flex items-center gap-1.5 text-porcelain/50">
-                      <RouteIcon className="size-3.5" aria-hidden /> Route
+                  <div className="rounded-2xl bg-porcelain/[0.04] p-3.5 ring-1 ring-porcelain/[0.05] ring-inset">
+                    <dt className="flex items-center gap-1 text-xs text-porcelain/50">
+                      <HardHat className="size-3.5" aria-hidden /> Helmet
                     </dt>
-                    <dd className="mt-1 truncate font-semibold">{trip.route_label}</dd>
+                    <dd className="mt-1 leading-tight font-bold">{trip.features.includes("spare_helmet") ? "Provided" : "Bring yours"}</dd>
+                    <dd className="text-[11px] text-porcelain/45">Required for both</dd>
                   </div>
-                  <div className="rounded-2xl bg-navy-2/70 p-3.5">
-                    <dt className="flex items-center gap-1.5 text-porcelain/50">
-                      <Clock className="size-3.5" aria-hidden /> Ride time
+                  <div className="rounded-2xl bg-porcelain/[0.04] p-3.5 ring-1 ring-porcelain/[0.05] ring-inset">
+                    <dt className="flex items-center gap-1 text-xs text-porcelain/50">
+                      <XCircle className="size-3.5" aria-hidden /> Cancels
                     </dt>
-                    <dd className="mt-1 font-semibold">
-                      {trip.duration_min} min · {trip.distance_km} km
-                    </dd>
+                    <dd className="figures mt-1 text-lg leading-tight font-extrabold">{stats?.cancel_percent != null ? `${stats.cancel_percent}%` : "–"}</dd>
+                    <dd className="text-[11px] text-porcelain/45">{stats?.cancel_percent != null ? "of accepted rides" : "No record yet"}</dd>
                   </div>
                 </dl>
-                {trip.note && <p className="rounded-2xl border border-porcelain/[0.07] px-4 py-3 text-sm leading-relaxed text-porcelain/75">“{trip.note}”</p>}
+
+                {(trip.features.length > 0 || trip.women_only || trip.repeat_days.length > 0) && (
+                  <div className="flex flex-wrap gap-2">
+                    {trip.features.map((f) => (
+                      <Badge key={f}>{FEATURE_LABEL[f]}</Badge>
+                    ))}
+                    {trip.women_only && <Badge tone="accent">Women riders only</Badge>}
+                    {trip.repeat_days.length > 0 && <Badge>{repeatLabel(trip.repeat_days)}</Badge>}
+                  </div>
+                )}
               </Panel>
 
               <div>
@@ -182,7 +236,14 @@ export function RideDetail() {
                           <span className={cn("grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold", on ? "bg-mauve text-navy" : "bg-navy-3 text-porcelain/70")}>{i + 1}</span>
                           <span className="min-w-0 flex-1">
                             <span className="block truncate font-semibold">{p.label}</span>
-                            <span className="text-sm text-porcelain/55">{clock(addMin(trip.depart_time, p.offset_min))}</span>
+                            <span className="flex flex-wrap items-center gap-2 text-sm text-porcelain/55">
+                              {clock(addMin(trip.depart_time, p.offset_min))}
+                              {p.zone?.approved && (
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-ok">
+                                  <ShieldCheck className="size-3.5" aria-hidden /> Approved zone
+                                </span>
+                              )}
+                            </span>
                           </span>
                           <span className="font-bold tabular-nums">₹{p.fare}</span>
                         </button>
@@ -201,9 +262,12 @@ export function RideDetail() {
               ) : unavailable ? (
                 <p className="rounded-2xl bg-navy-2 px-4 py-3 text-sm text-porcelain/70">{unavailable}</p>
               ) : (
-                <Button size="lg" disabled={!pin} onClick={() => setReview(true)}>
-                  Review &amp; request this seat <ArrowRight className="size-4" aria-hidden />
-                </Button>
+                <div className="grid gap-2.5">
+                  <Button size="lg" disabled={!pin} onClick={() => setReview(true)}>
+                    Review &amp; request this seat <ArrowRight className="size-4" aria-hidden />
+                  </Button>
+                  <p className="text-center text-xs text-porcelain/50">Seat is not reserved until {trip.driver.first} accepts.</p>
+                </div>
               )}
             </motion.div>
           ) : (
@@ -215,8 +279,9 @@ export function RideDetail() {
                     <p className="mt-1 text-[1.7rem] leading-none font-extrabold">{pin && clock(addMin(trip.depart_time, pin.offset_min))}</p>
                   </div>
                   <div className="text-right">
-                    <p className="text-sm text-porcelain/55">Cost share</p>
+                    <p className="text-sm text-porcelain/55">Est. cost share</p>
                     <p className="mt-1 text-[1.7rem] leading-none font-extrabold">₹{pin?.fare}</p>
+                    <p className={cn("mt-1 text-[11px] font-bold", trip.fare_negotiable ? "text-ok" : "text-porcelain/45")}>{trip.fare_negotiable ? "Negotiable" : "Fixed"}</p>
                   </div>
                 </div>
                 <dl className="grid gap-3 p-5 text-sm">
@@ -224,8 +289,8 @@ export function RideDetail() {
                     ["Pickup", pin?.label],
                     ["Drop", trip.destination.label],
                     ["Driver", `${trip.driver.name}${v ? ` · ${v.make_model}` : ""}`],
-                    ["Seat", "1 pillion seat, helmet provided by the driver"],
-                    ["Payment", "Pay the driver directly by UPI or cash after the ride"],
+                    ["Seat", trip.features.includes("spare_helmet") ? "1 pillion seat · spare helmet provided" : "1 pillion seat · bring your own helmet"],
+                    ["Payment", "Offline only. Agree the amount and pay the driver directly in cash or UPI. CampusLift never handles money."],
                   ].map(([k, val]) => (
                     <div key={k} className="grid grid-cols-[5.5rem_1fr] gap-3">
                       <dt className="text-porcelain/50">{k}</dt>
@@ -239,10 +304,17 @@ export function RideDetail() {
               </Field>
               <label className="flex cursor-pointer items-start gap-3 text-sm leading-relaxed text-porcelain/80">
                 <input type="checkbox" className="cl-check mt-0.5" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
-                I will wear the helmet, be at the pin on time, and share my 4-digit pickup code only when I am with the driver.
+                <span>
+                  I will wear a helmet, be at the pin on time, and share my 4-digit pickup code only when I am with the driver. I understand
+                  CampusLift only connects us and is not responsible for the ride or any payment (
+                  <Link href="/legal/ride-terms" target="_blank" className="underline underline-offset-2">
+                    ride terms
+                  </Link>
+                  ).
+                </span>
               </label>
               {formErr && (
-                <p role="alert" className="text-sm text-[#e6a5a0]">
+                <p role="alert" className="text-sm text-bad">
                   {formErr}
                 </p>
               )}

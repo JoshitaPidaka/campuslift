@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, ArrowUpDown, Check, Clock, Route as RouteIcon, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpDown, Check, Clock, IndianRupee, Route as RouteIcon, ShieldCheck } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -8,11 +8,11 @@ import { toast } from "sonner";
 import { MapView, type MapMarker, type MapRoute } from "@/components/map/map-view";
 import { Button } from "@/components/ui/button";
 import { api, type ApiError } from "@/lib/client/api";
-import { clock, isoDate, relDay, repeatLabel } from "@/lib/client/format";
+import { clock, FEATURE_LABEL, isoDate, relDay, repeatLabel } from "@/lib/client/format";
 import { useSession } from "@/lib/client/session";
-import type { LngLat, Place, RouteOption, Trip } from "@/lib/client/types";
+import type { Feature, LngLat, Place, RouteOption, Trip } from "@/lib/client/types";
 import { cn } from "@/lib/utils";
-import { Field, Panel, Spinner, TextArea } from "./kit";
+import { Chip, Field, Panel, Spinner, TextArea } from "./kit";
 import { PlaceField, presets } from "./place-field";
 import { DayPicker, TimeInput, WeekdayToggles, cumulative, nearestIndex, pinFare } from "./when";
 
@@ -30,10 +30,11 @@ interface Candidate {
 }
 
 const DECLARATION = [
-  "I hold a valid driving licence, and the bike's RC, insurance and PUC are current.",
-  "I carry a helmet for my rider and ride within speed limits.",
-  "The cost share only covers fuel. I am not offering a commercial taxi service.",
+  "I hold a valid driving licence, and the bike's RC, insurance and PUC are current. My insurance covers a pillion rider.",
+  "Both of us wear helmets. I ride within speed limits and never after drinking.",
+  "Any cost share only covers fuel, is agreed with the rider and paid to me directly. I am not running a commercial taxi service.",
   "I start the ride only after the rider gives me their 4-digit pickup code.",
+  "I understand CampusLift only connects us and is not responsible for the ride, its safety or any payment.",
 ];
 
 function candidatesOn(route: RouteOption, cum: number[], firstLabel: string | null): Candidate[] {
@@ -63,6 +64,8 @@ export function OfferWizard() {
   const [fare, setFare] = useState(30);
   const [note, setNote] = useState("");
   const [womenOnly, setWomenOnly] = useState(false);
+  const [negotiable, setNegotiable] = useState(true);
+  const [features, setFeatures] = useState<Feature[]>(["spare_helmet"]);
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
   const [published, setPublished] = useState<Trip | null>(null);
@@ -193,6 +196,8 @@ export function OfferWizard() {
           fare,
           note,
           women_only: womenOnly,
+          fare_negotiable: negotiable,
+          features,
           accept_declaration: true,
         },
       });
@@ -234,15 +239,15 @@ export function OfferWizard() {
         </span>
         <h1 className="mt-6 text-[2rem]">Verify before you offer</h1>
         <p className="mx-auto mt-3 max-w-md leading-relaxed text-porcelain/70">
-          Riders only see drivers whose driving licence and RC are verified. Verify your documents and add your bike to start offering rides.
+          Riders only see drivers whose Aadhaar, driving licence and RC are verified. Verify your documents and add your bike to start offering rides.
         </p>
         <ul className="mx-auto mt-6 grid max-w-xs gap-2 text-left text-sm">
           <li className="flex items-center gap-2">
-            <Check className={cn("size-4", me.driver_status === "verified" ? "text-[#9cc5a9]" : "text-porcelain/25")} />
-            Licence and RC verified
+            <Check className={cn("size-4", me.driver_status === "verified" ? "text-ok" : "text-porcelain/25")} />
+            Aadhaar, licence and RC verified
           </li>
           <li className="flex items-center gap-2">
-            <Check className={cn("size-4", me.vehicle ? "text-[#9cc5a9]" : "text-porcelain/25")} />
+            <Check className={cn("size-4", me.vehicle ? "text-ok" : "text-porcelain/25")} />
             Bike details added
           </li>
         </ul>
@@ -383,7 +388,7 @@ export function OfferWizard() {
                     <Spinner /> Finding roads…
                   </div>
                 )}
-                {routeErr && <p className="text-sm text-[#e6a5a0]">{routeErr}</p>}
+                {routeErr && <p className="text-sm text-bad">{routeErr}</p>}
                 <div className="grid grid-cols-[minmax(0,1fr)] gap-3" role="radiogroup" aria-label="Route">
                   {routes?.map((r, i) => {
                     const on = r.id === routeId;
@@ -412,7 +417,7 @@ export function OfferWizard() {
                             <span className="inline-flex items-center gap-1">
                               <RouteIcon className="size-3.5" aria-hidden /> {r.distance_km} km
                             </span>
-                            {fastest && <span className="font-semibold text-[#b6d3bf]">Fastest</span>}
+                            {fastest && <span className="font-semibold text-ok">Fastest</span>}
                           </span>
                         </span>
                       </button>
@@ -462,12 +467,12 @@ export function OfferWizard() {
             {step === 3 && route && (
               <>
                 <div className="flex items-center gap-4 rounded-2xl bg-navy-2/70 p-4">
-                  <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-espresso text-lg font-extrabold">1</span>
+                  <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-porcelain/[0.07] text-lg font-extrabold">1</span>
                   <p className="text-sm leading-relaxed text-porcelain/75">
-                    One pillion seat on your {me.vehicle?.make_model}. The rider brings nothing but themselves, you carry the spare helmet.
+                    One pillion seat on your {me.vehicle?.make_model}. Both of you wear a helmet for the whole ride.
                   </p>
                 </div>
-                <Field label="Cost share for the full route" hint={`Suggested ₹${route.suggested_fare} for ${route.distance_km} km. Increase only if necessary.`}>
+                <Field label="Estimated cost share for the full route" hint={`Estimate: ₹${route.suggested_fare} for ${route.distance_km} km (about ₹3 a km). Riders see this as an estimate.`}>
                   <div className="rounded-2xl bg-navy-2 p-5">
                     <div className="flex items-baseline justify-between">
                       <motion.span key={fare} initial={{ y: -6, opacity: 0.4 }} animate={{ y: 0, opacity: 1 }} className="text-[2.6rem] leading-none font-extrabold tabular-nums">
@@ -494,8 +499,30 @@ export function OfferWizard() {
                       <span>₹10</span>
                       <span>₹50 cap</span>
                     </div>
+                    <label className="mt-5 flex cursor-pointer items-center gap-3 border-t border-porcelain/[0.08] pt-4 text-sm">
+                      <input type="checkbox" className="cl-check" checked={negotiable} onChange={(e) => setNegotiable(e.target.checked)} />
+                      <span>
+                        <span className="block font-semibold">Can be negotiated</span>
+                        <span className="text-porcelain/55">Riders see a “Negotiable” tag and can agree a different amount with you.</span>
+                      </span>
+                    </label>
                   </div>
                 </Field>
+                <p className="-mt-2 flex items-start gap-2 rounded-2xl bg-smoky/10 px-4 py-3 text-sm leading-relaxed text-info">
+                  <IndianRupee className="mt-0.5 size-4 shrink-0" aria-hidden />
+                  Payments are offline. The rider pays you directly in cash or UPI. CampusLift never collects or handles money.
+                </p>
+                <div>
+                  <p className="mb-2 text-sm font-semibold text-porcelain/85">On this ride</p>
+                  <div className="flex flex-wrap gap-2">
+                    {(Object.keys(FEATURE_LABEL) as Feature[]).map((f) => (
+                      <Chip key={f} active={features.includes(f)} onClick={() => setFeatures((x) => (x.includes(f) ? x.filter((y) => y !== f) : [...x, f]))}>
+                        {features.includes(f) && <Check className="size-3.5" aria-hidden />}
+                        {FEATURE_LABEL[f]}
+                      </Chip>
+                    ))}
+                  </div>
+                </div>
                 <div>
                   <p className="mb-2 text-sm font-semibold text-porcelain/85">What each pickup pays</p>
                   <ul className="divide-y divide-porcelain/[0.07] rounded-2xl bg-navy-2/60 px-4">
@@ -533,7 +560,8 @@ export function OfferWizard() {
                     ["When", `${relDay(date)}, ${clock(time)}${repeat.length ? ` · ${repeatLabel(repeat)}` : ""}`],
                     ["Route", `${route.label} · ${route.distance_km} km · ${route.duration_min} min`],
                     ["Pickup pins", chosen.map((c) => c.label).join(" · ")],
-                    ["Seat and cost share", `1 seat · ₹${fare} full route${womenOnly ? " · Women only" : ""}`],
+                    ["Seat and cost share", `1 seat · est. ₹${fare} full route · ${negotiable ? "negotiable" : "fixed"}${womenOnly ? " · Women only" : ""}`],
+                    ["On this ride", features.length ? features.map((f) => FEATURE_LABEL[f]).join(" · ") : "Nothing extra"],
                     ["Bike", `${me.vehicle?.make_model}${me.vehicle?.colour ? `, ${me.vehicle.colour}` : ""} · ${me.vehicle?.plate}`],
                   ].map(([k, v]) => (
                     <div key={k} className="grid gap-1 bg-navy-2 px-4 py-3.5 sm:grid-cols-[9rem_1fr] sm:gap-4">
@@ -554,17 +582,24 @@ export function OfferWizard() {
                   </ul>
                   <label className="mt-4 flex cursor-pointer items-start gap-3 text-sm font-semibold">
                     <input type="checkbox" className="cl-check mt-0.5" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
-                    I agree to the declaration and the{" "}
-                    <Link href="/legal/terms" className="contents underline">
-                      terms and conditions
-                    </Link>
+                    <span>
+                      I agree to the declaration, the{" "}
+                      <Link href="/legal/terms" target="_blank" className="underline underline-offset-2">
+                        terms of use
+                      </Link>{" "}
+                      and the{" "}
+                      <Link href="/legal/ride-terms" target="_blank" className="underline underline-offset-2">
+                        ride terms
+                      </Link>
+                      .
+                    </span>
                   </label>
                 </div>
               </>
             )}
 
             {error && (
-              <p role="alert" className="text-sm text-[#e6a5a0]">
+              <p role="alert" className="text-sm text-bad">
                 {error}
               </p>
             )}

@@ -53,7 +53,7 @@ export function DigilockerSandbox() {
       <motion.div initial={{ opacity: 0, y: 16, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 0.4, ease: [0.23, 1, 0.32, 1] }} className="w-full max-w-md">
         <div className="mb-6 flex items-center justify-between">
           <Logo />
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-smoky/50 px-3 py-1 text-xs font-bold text-[#b9c6dc]">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-smoky/50 px-3 py-1 text-xs font-bold text-info">
             <FlaskConical className="size-3.5" aria-hidden /> Sandbox
           </span>
         </div>

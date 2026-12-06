@@ -2,12 +2,20 @@
 
 import {
   ArrowRight,
+  ArrowUpRight,
   BadgeCheck,
+  Bike,
+  Car,
   Clock,
   FileUp,
+  Fingerprint,
+  GraduationCap,
+  IdCard,
   KeyRound,
   ShieldCheck,
   TriangleAlert,
+  Umbrella,
+  type LucideIcon,
 } from "lucide-react";
 import { motion } from "motion/react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -18,7 +26,7 @@ import { api, type ApiError } from "@/lib/client/api";
 import { useSession } from "@/lib/client/session";
 import type { Doc, Me } from "@/lib/client/types";
 import { cn } from "@/lib/utils";
-import { Field, PageTitle, Panel, Skeleton, Spinner, TextInput } from "./kit";
+import { Badge, Card, Field, PageTitle, Panel, Skeleton, Spinner, TextInput } from "./kit";
 
 type Status = {
   digilocker_mode: "off" | "sandbox" | "live";
@@ -28,7 +36,8 @@ type Status = {
   user: Me;
 };
 
-const ORDER = ["driving_licence", "vehicle_rc", "insurance", "college_id"];
+const REQUIRED = ["aadhaar", "driving_licence", "vehicle_rc"] as const;
+const OPTIONAL = ["college_id", "insurance"] as const;
 const MAX_BYTES = 4 * 1024 * 1024;
 
 /** Phone photos are often 5-10 MB. Scale them to a sharp, readable 2000 px JPEG before upload. */
@@ -48,32 +57,196 @@ async function shrinkPhoto(file: File): Promise<File> {
     return file;
   }
 }
-const WHO: Record<string, string> = {
-  driving_licence: "Needed to offer rides",
-  vehicle_rc: "Needed to offer rides",
-  insurance: "Recommended for drivers",
-  college_id: "Gives riders the student badge",
+type DocInfo = { icon: LucideIcon; who: string; why: string; numberLabel: string; placeholder: string; hint: string; digitsOnly?: boolean };
+
+const INFO: Record<string, DocInfo> = {
+  aadhaar: {
+    icon: Fingerprint,
+    who: "Everyone",
+    why: "Confirms you are a real person. Needed to request a seat.",
+    numberLabel: "Last 4 digits of your Aadhaar",
+    placeholder: "1234",
+    hint: "Only the last four digits. Never type the full number.",
+    digitsOnly: true,
+  },
+  driving_licence: {
+    icon: IdCard,
+    who: "Drivers",
+    why: "Must cover motorcycles (MCWG or MCWOG).",
+    numberLabel: "Licence number",
+    placeholder: "AP16 20210012345",
+    hint: "We keep only the last four characters.",
+  },
+  vehicle_rc: {
+    icon: Car,
+    who: "Drivers",
+    why: "For the bike you ride. A parent's name on it is fine.",
+    numberLabel: "Registration number",
+    placeholder: "AP39 AB 1234",
+    hint: "We keep only the last four characters.",
+  },
+  college_id: {
+    icon: GraduationCap,
+    who: "Optional",
+    why: "Adds a College ID badge to your profile.",
+    numberLabel: "ID number",
+    placeholder: "21BCE7123",
+    hint: "We keep only the last four characters.",
+  },
+  insurance: {
+    icon: Umbrella,
+    who: "Optional",
+    why: "Recommended for drivers. Check it covers a pillion rider.",
+    numberLabel: "Policy number",
+    placeholder: "POL 1234 5678",
+    hint: "We keep only the last four characters.",
+  },
 };
 
-function DocState({ d }: { d?: Doc }) {
-  if (!d) return <span className="text-sm text-porcelain/45">Not added</span>;
+function StatusBadge({ d }: { d?: Doc }) {
+  if (!d) return <Badge>Not added</Badge>;
   if (d.status === "verified")
     return (
-      <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#9cc5a9]">
-        <BadgeCheck className="size-4" aria-hidden /> Verified
-        {d.source === "digilocker" ? " via DigiLocker" : ""}
-      </span>
+      <Badge tone="ok">
+        <BadgeCheck aria-hidden /> Verified{d.source === "digilocker" ? " · DigiLocker" : ""}
+      </Badge>
     );
   if (d.status === "pending")
     return (
-      <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#b9c6dc]">
-        <Clock className="size-4" aria-hidden /> In review
-      </span>
+      <Badge tone="info">
+        <Clock aria-hidden /> In review
+      </Badge>
     );
   return (
-    <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#e6a5a0]">
-      <TriangleAlert className="size-4" aria-hidden /> Needs another look
-    </span>
+    <Badge tone="bad">
+      <TriangleAlert aria-hidden /> Needs another look
+    </Badge>
+  );
+}
+
+function DocCard({
+  kind,
+  name,
+  d,
+  busy,
+  aiCheck,
+  compact,
+  onUpload,
+}: {
+  kind: string;
+  name: string;
+  d?: Doc;
+  busy: boolean;
+  aiCheck: boolean;
+  compact?: boolean;
+  onUpload: (kind: string, number: string, file: File) => Promise<boolean>;
+}) {
+  const info = INFO[kind];
+  const [number, setNumber] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const [open, setOpen] = useState(!d || d.status === "rejected");
+  const fileRef = useRef<HTMLInputElement>(null);
+  const Icon = info.icon;
+  const verified = d?.status === "verified";
+
+  async function pick(f: File) {
+    setErr(null);
+    if (info.digitsOnly && !/^\d{4}$/.test(number)) {
+      setErr("Type the last 4 digits first.");
+      if (fileRef.current) fileRef.current.value = "";
+      return;
+    }
+    const ok = await onUpload(kind, number, f);
+    if (fileRef.current) fileRef.current.value = "";
+    if (ok) {
+      setNumber("");
+      setOpen(false);
+    }
+  }
+
+  return (
+    <motion.li layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="list-none">
+      <article
+        className={cn(
+          "h-full rounded-[1.5rem] border p-5 shadow-plate transition-colors sm:p-6",
+          verified ? "border-ok/25 bg-sage/[0.06]" : d?.status === "rejected" ? "border-bad/30 bg-navy-2/60" : "border-porcelain/[0.08] bg-navy-2/55",
+        )}
+      >
+        <header className="flex items-start gap-3.5">
+          <span className={cn("grid size-11 shrink-0 place-items-center rounded-xl", verified ? "bg-sage/15 text-ok" : "bg-porcelain/[0.06] text-mauve")}>
+            <Icon className="size-5" aria-hidden />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+              <h3 className="text-[1.08rem] font-bold">{name}</h3>
+              <StatusBadge d={d} />
+            </div>
+            <p className="mt-1 text-sm leading-relaxed text-porcelain/55">
+              <span className="font-semibold text-porcelain/70">{info.who}.</span> {info.why}
+            </p>
+          </div>
+        </header>
+
+        {d && (d.number_masked || d.issuer || d.valid_till) && (
+          <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm text-porcelain/60">
+            {d.number_masked && (
+              <span className="figures font-semibold">{/^\d{4}$/.test(d.number_masked) ? `XXXX XXXX ${d.number_masked}` : d.number_masked}</span>
+            )}
+            {d.issuer && <span>{d.issuer}</span>}
+            {d.valid_till && <span>Valid till {new Date(d.valid_till).toLocaleDateString("en-IN", { month: "short", year: "numeric" })}</span>}
+          </p>
+        )}
+        {d?.status === "rejected" && d.review_note && <p className="mt-3 rounded-xl bg-stop/10 px-3.5 py-2.5 text-sm text-bad">{d.review_note}</p>}
+        {d?.status === "pending" && d.check?.verdict === "looks_good" && <p className="mt-3 text-sm text-porcelain/55">First check passed. Our team confirms it next, usually within a day.</p>}
+        {d?.status === "pending" && d.check && d.check.verdict !== "looks_good" && d.check.message && (
+          <p className="mt-3 rounded-xl bg-wait/10 px-3.5 py-2.5 text-sm text-warn">{d.check.message}</p>
+        )}
+        {d?.status === "pending" && !d.check && <p className="mt-3 text-sm text-porcelain/55">Our team checks it, usually within a day.</p>}
+
+        {kind === "aadhaar" && !verified && (
+          <p className="mt-4 rounded-xl bg-smoky/10 px-3.5 py-3 text-sm leading-relaxed text-info">
+            Upload the <strong>masked Aadhaar</strong>: it shows only the last 4 digits. Download it free from{" "}
+            <a href="https://myaadhaar.uidai.gov.in/" target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 font-semibold underline underline-offset-2">
+              myaadhaar.uidai.gov.in <ArrowUpRight className="size-3.5" aria-hidden />
+            </a>
+            . We delete the image once it&apos;s verified.
+          </p>
+        )}
+
+        {!verified && (open || !d) ? (
+          <div className={cn("mt-5 grid gap-3", !compact && "sm:grid-cols-[1fr_auto] sm:items-end")}>
+            <Field label={info.numberLabel} htmlFor={`no-${kind}`} hint={err ? undefined : info.hint} error={err}>
+              <TextInput
+                id={`no-${kind}`}
+                value={number}
+                inputMode={info.digitsOnly ? "numeric" : "text"}
+                maxLength={info.digitsOnly ? 4 : 40}
+                placeholder={info.placeholder}
+                onChange={(e) => setNumber(info.digitsOnly ? e.target.value.replace(/\D/g, "").slice(0, 4) : e.target.value)}
+              />
+            </Field>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="application/pdf,image/jpeg,image/png,image/webp"
+              className="sr-only"
+              id={`file-${kind}`}
+              onChange={(e) => e.target.files?.[0] && pick(e.target.files[0])}
+            />
+            <Button asChild size="lg" className={cn("sm:mb-[1.6rem]", busy && "pointer-events-none opacity-60")}>
+              <label htmlFor={`file-${kind}`} className="cursor-pointer">
+                {busy ? <Spinner /> : <FileUp className="size-4" aria-hidden />}
+                {busy ? (aiCheck ? "Checking…" : "Uploading…") : d ? "Upload new file" : "Upload"}
+              </label>
+            </Button>
+          </div>
+        ) : !verified ? (
+          <button type="button" onClick={() => setOpen(true)} className="mt-4 text-sm font-semibold text-mauve underline-offset-4 hover:underline">
+            Upload a new file
+          </button>
+        ) : null}
+      </article>
+    </motion.li>
   );
 }
 
@@ -84,28 +257,12 @@ export function VerifyScreen() {
   const next = params.get("next");
   const [st, setSt] = useState<Status | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [upKind, setUpKind] = useState("college_id");
-  const [upNumber, setUpNumber] = useState("");
   const [bike, setBike] = useState({ make_model: "", colour: "", plate: "" });
-  const fileRef = useRef<HTMLInputElement>(null);
 
   const load = () =>
     api<Status>("/verify").then((s) => {
       setSt(s);
       setMe(s.user);
-      if (s.digilocker_mode === "off") {
-        // Without DigiLocker, start the upload form on the first driver document still missing
-        const have = new Set(s.documents.map((d) => d.kind));
-        setUpKind((k) =>
-          k !== "college_id"
-            ? k
-            : !have.has("driving_licence")
-              ? "driving_licence"
-              : !have.has("vehicle_rc")
-                ? "vehicle_rc"
-                : k,
-        );
-      }
       if (s.user.vehicle)
         setBike({
           make_model: s.user.vehicle.make_model,
@@ -137,36 +294,34 @@ export function VerifyScreen() {
     }
   }
 
-  async function upload(picked: File) {
-    setBusy("upload");
+  async function upload(kind: string, number: string, picked: File): Promise<boolean> {
+    setBusy(kind);
     const file = await shrinkPhoto(picked);
     if (file.size > MAX_BYTES) {
       toast.error("Keep the file under 4 MB. A photo of the document works too.");
       setBusy(null);
-      if (fileRef.current) fileRef.current.value = "";
-      return;
+      return false;
     }
     const form = new FormData();
-    form.set("kind", upKind);
-    form.set("number", upNumber);
+    form.set("kind", kind);
+    form.set("number", number);
     form.set("file", file);
     try {
       const { document: d } = await api<{ document: Doc }>("/verify/upload", { form });
       if (d.check && d.check.verdict !== "looks_good" && d.check.message)
         toast.warning("Uploaded, but take a look", { description: d.check.message, duration: 10000 });
       else
-        toast.success("Uploaded", {
-          description: d.check?.verdict === "looks_good"
-            ? "The first check passed. Our team confirms it next, usually within a day."
-            : "Our team checks it, usually within a day.",
+        toast.success(`${st?.kinds[kind] ?? "Document"} uploaded`, {
+          description:
+            d.check?.verdict === "looks_good" ? "The first check passed. Our team confirms it next, usually within a day." : "Our team checks it, usually within a day.",
         });
-      setUpNumber("");
       await load();
+      return true;
     } catch (e) {
       toast.error((e as ApiError).message);
+      return false;
     } finally {
       setBusy(null);
-      if (fileRef.current) fileRef.current.value = "";
     }
   }
 
@@ -198,247 +353,128 @@ export function VerifyScreen() {
   const docs = Object.fromEntries(st.documents.map((d) => [d.kind, d]));
   const driverReady = st.user.driver_status === "verified";
   const digilocker = st.digilocker_mode !== "off";
+  const done = REQUIRED.filter((k) => docs[k]?.status === "verified").length;
 
   return (
-    <div className="mx-auto max-w-3xl">
-      <PageTitle eyebrow="Verification" title="Your documents">
-        {digilocker
-          ? "Drivers verify their licence and RC before offering a ride. DigiLocker shares government-issued copies, so there is nothing to scan."
-          : "Drivers verify their licence and RC before offering a ride. Upload a clear photo or PDF of each and our team checks them, usually within a day."}
+    <div className="mx-auto grid max-w-[60rem] gap-8">
+      <PageTitle eyebrow="Verification" title="Documents and bike">
+        Three documents, checked once by a person on our team: your Aadhaar for everyone, plus a driving licence and vehicle RC to
+        offer rides.
+        {st.ai_check && " An automatic first look tells you straight away about a blurry photo or the wrong document."}
       </PageTitle>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
-        {digilocker && (
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-          >
-            <Panel className="relative overflow-hidden p-6 sm:p-8">
-              <div
-                aria-hidden
-                className="pointer-events-none absolute -right-20 -bottom-24 size-72 rounded-full bg-smoky/[0.12] blur-3xl"
-              />
-              <div className="relative flex flex-wrap items-start gap-5">
-                <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-navy-2 text-mauve">
-                  <KeyRound className="size-7" aria-hidden />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-[1.5rem]">Verify with DigiLocker</h2>
-                    {st.digilocker_mode === "sandbox" && (
-                      <span className="rounded-full border border-smoky/50 px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-[#b9c6dc] uppercase">
-                        Sandbox
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-2 max-w-lg text-sm leading-relaxed text-porcelain/70">
-                    Sign in to DigiLocker, choose the driving licence and
-                    vehicle RC to share, and come straight back. We store only
-                    the document type, issuer, masked number and validity.
-                  </p>
-                  {st.digilocker_mode === "sandbox" && (
-                    <p className="mt-2 max-w-lg text-xs leading-relaxed text-porcelain/50">
-                      Test mode: the live connection switches on once the API
-                      Setu partner account is approved. Until then a practice
-                      consent screen issues sample documents.
-                    </p>
-                  )}
-                </div>
-                <Button
-                  size="lg"
-                  disabled={busy === "digilocker"}
-                  onClick={connect}
-                  className="w-full sm:w-auto"
-                >
-                  {busy === "digilocker" && <Spinner />}{" "}
-                  {driverReady ? "Connect again" : "Connect DigiLocker"}{" "}
-                  <ArrowRight className="size-4" aria-hidden />
-                </Button>
-              </div>
-            </Panel>
-          </motion.div>
-        )}
-
-        <Panel className="p-0">
-          <ul className="divide-y divide-porcelain/[0.07]">
-            {ORDER.map((k) => {
-              const d = docs[k];
+      {/* Progress */}
+      <div className="-mt-2 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-[1.5rem] border border-porcelain/[0.08] bg-navy-2/55 px-5 py-4 shadow-plate sm:px-6">
+        <div className="min-w-[12rem] flex-1">
+          <p className="text-sm font-semibold">
+            {done === 3 ? "All verified. You can ride and offer rides." : `${done} of 3 verified`}
+          </p>
+          <div className="mt-2.5 flex gap-1.5" aria-hidden>
+            {REQUIRED.map((k) => {
+              const st2 = docs[k]?.status;
               return (
-                <li
-                  key={k}
-                  className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-4 sm:px-6"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="font-semibold">{st.kinds[k]}</p>
-                    <p className="text-sm text-porcelain/50">
-                      {d?.number_masked ? `${d.number_masked} · ` : ""}
-                      {d?.issuer || WHO[k]}
-                      {d?.valid_till
-                        ? ` · valid till ${new Date(d.valid_till).toLocaleDateString("en-IN", { month: "short", year: "numeric" })}`
-                        : ""}
-                    </p>
-                    {d?.status === "rejected" && d.review_note && (
-                      <p className="mt-1 text-sm text-[#e6a5a0]">
-                        {d.review_note}
-                      </p>
-                    )}
-                    {d?.status === "pending" &&
-                      d.check?.verdict === "looks_good" && (
-                        <p className="mt-1 text-sm text-porcelain/50">
-                          First check passed. Our team confirms it next.
-                        </p>
-                      )}
-                    {d?.status === "pending" &&
-                      d.check &&
-                      d.check.verdict !== "looks_good" &&
-                      d.check.message && (
-                        <p className="mt-1 text-sm text-[#e3c28f]">
-                          {d.check.message} You can upload a new one below.
-                        </p>
-                      )}
-                  </div>
-                  <DocState d={d} />
-                </li>
+                <span key={k} className="h-1.5 flex-1 overflow-hidden rounded-full bg-porcelain/10">
+                  <motion.span
+                    className={cn("block h-full", st2 === "verified" ? "bg-ok" : st2 === "pending" ? "bg-smoky" : st2 === "rejected" ? "bg-bad" : "")}
+                    initial={{ width: 0 }}
+                    animate={{ width: st2 ? "100%" : "0%" }}
+                    transition={{ duration: 0.6, ease: [0.23, 1, 0.32, 1] }}
+                  />
+                </span>
               );
             })}
-          </ul>
-        </Panel>
-
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-2">
-          <Panel>
-            <h2 className="flex items-center gap-2 text-lg">
-              <FileUp className="size-5 text-mauve" aria-hidden />{" "}
-              {digilocker ? "Upload instead" : "Upload a document"}
-            </h2>
-            <p className="mt-1 text-sm leading-relaxed text-porcelain/60">
-              {digilocker
-                ? "For a college ID, or if DigiLocker doesn't have your document. Our team checks it."
-                : "Licence and RC to offer rides; a college ID for the student badge. Our team checks each one."}
-              {st.ai_check &&
-                " An automatic check reads it first, so you hear about a blurry photo or the wrong document straight away."}
-            </p>
-            <div className="mt-5 grid gap-4">
-              <Field label="Document" htmlFor="kind">
-                <select
-                  id="kind"
-                  value={upKind}
-                  onChange={(e) => setUpKind(e.target.value)}
-                  className="h-12 w-full rounded-xl border border-porcelain/10 bg-navy-2 px-4 text-[16px] text-porcelain outline-none [color-scheme:dark] focus:border-smoky"
-                >
-                  {ORDER.map((k) => (
-                    <option key={k} value={k}>
-                      {st.kinds[k]}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field
-                label="Document number"
-                htmlFor="docno"
-                hint="We keep only the last four characters."
-              >
-                <TextInput
-                  id="docno"
-                  value={upNumber}
-                  onChange={(e) => setUpNumber(e.target.value)}
-                  placeholder="e.g. 21BCE7123"
-                />
-              </Field>
-              <input
-                ref={fileRef}
-                type="file"
-                accept="application/pdf,image/jpeg,image/png,image/webp"
-                className="sr-only"
-                id="docfile"
-                onChange={(e) =>
-                  e.target.files?.[0] && upload(e.target.files[0])
-                }
-              />
-              <Button
-                asChild
-                variant="outline"
-                size="lg"
-                className={cn(
-                  "h-auto min-h-12 py-3 text-center whitespace-normal",
-                  busy === "upload" && "pointer-events-none opacity-60",
-                )}
-              >
-                <label htmlFor="docfile" className="cursor-pointer">
-                  {busy === "upload" ? (
-                    <Spinner />
-                  ) : (
-                    <FileUp className="size-4" aria-hidden />
-                  )}{" "}
-                  {busy === "upload"
-                    ? st.ai_check
-                      ? "Uploading and checking…"
-                      : "Uploading…"
-                    : "Choose file (PDF or photo, up to 4 MB)"}
-                </label>
-              </Button>
-            </div>
-          </Panel>
-
-          <Panel>
-            <h2 className="flex items-center gap-2 text-lg">
-              <ShieldCheck className="size-5 text-mauve" aria-hidden /> Your
-              bike
-            </h2>
-            <p className="mt-1 text-sm leading-relaxed text-porcelain/60">
-              Riders see the model and plate so they can spot you at the pin.
-            </p>
-            <form onSubmit={saveBike} className="mt-5 grid gap-4">
-              <Field label="Make and model" htmlFor="bm">
-                <TextInput
-                  id="bm"
-                  required
-                  placeholder="Honda Shine"
-                  value={bike.make_model}
-                  onChange={(e) =>
-                    setBike({ ...bike, make_model: e.target.value })
-                  }
-                />
-              </Field>
-              <div className="grid grid-cols-2 gap-4">
-                <Field label="Colour" htmlFor="bc">
-                  <TextInput
-                    id="bc"
-                    placeholder="Black"
-                    value={bike.colour}
-                    onChange={(e) =>
-                      setBike({ ...bike, colour: e.target.value })
-                    }
-                  />
-                </Field>
-                <Field label="Number plate" htmlFor="bp">
-                  <TextInput
-                    id="bp"
-                    required
-                    placeholder="AP39 AB 1234"
-                    value={bike.plate}
-                    onChange={(e) =>
-                      setBike({ ...bike, plate: e.target.value.toUpperCase() })
-                    }
-                  />
-                </Field>
-              </div>
-              <Button type="submit" size="lg" disabled={busy === "bike"}>
-                {busy === "bike" && <Spinner />} Save bike
-              </Button>
-            </form>
-          </Panel>
+          </div>
         </div>
-
-        {next && driverReady && st.user.vehicle && (
-          <Button
-            size="lg"
-            onClick={() => router.push(next)}
-            className="justify-self-start"
-          >
-            All set. Continue <ArrowRight className="size-4" aria-hidden />
-          </Button>
-        )}
+        <ul className="flex flex-wrap gap-2 text-xs font-semibold">
+          <li>
+            <Badge tone={st.user.id_verified ? "ok" : "neutral"}>Rider: {st.user.id_verified ? "ready" : "Aadhaar needed"}</Badge>
+          </li>
+          <li>
+            <Badge tone={driverReady ? "ok" : "neutral"}>Driver: {driverReady ? (st.user.vehicle ? "ready" : "add your bike") : "all 3 needed"}</Badge>
+          </li>
+        </ul>
       </div>
+
+      {digilocker && (
+        <Panel className="relative overflow-hidden p-6 sm:p-7">
+          <div aria-hidden className="pointer-events-none absolute -right-20 -bottom-24 size-72 rounded-full bg-smoky/[0.12] blur-3xl" />
+          <div className="relative flex flex-wrap items-center gap-5">
+            <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-navy-2 text-mauve">
+              <KeyRound className="size-6" aria-hidden />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-[1.3rem]">Faster with DigiLocker</h2>
+                {st.digilocker_mode === "sandbox" && <Badge tone="info">Sandbox</Badge>}
+              </div>
+              <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-porcelain/65">
+                Share government-issued copies of your Aadhaar, licence and RC in one go. We store only the document type, issuer, masked
+                number and validity.
+              </p>
+            </div>
+            <Button size="lg" disabled={busy === "digilocker"} onClick={connect} className="w-full sm:w-auto">
+              {busy === "digilocker" && <Spinner />} {driverReady ? "Connect again" : "Connect DigiLocker"} <ArrowRight className="size-4" aria-hidden />
+            </Button>
+          </div>
+        </Panel>
+      )}
+
+      <section aria-labelledby="req-h">
+        <div className="mb-4 flex items-baseline justify-between gap-4">
+          <h2 id="req-h" className="text-xl">
+            Required
+          </h2>
+          <p className="text-sm text-porcelain/50">PDF or photo, up to 4 MB each</p>
+        </div>
+        <ul className="grid gap-4">
+          {REQUIRED.map((k) => (
+            <DocCard key={k} kind={k} name={st.kinds[k]} d={docs[k]} busy={busy === k} aiCheck={st.ai_check} onUpload={upload} />
+          ))}
+        </ul>
+      </section>
+
+      <section aria-labelledby="opt-h">
+        <div className="mb-4">
+          <h2 id="opt-h" className="text-xl">
+            Optional add-ons
+          </h2>
+          <p className="mt-1 text-sm text-porcelain/50">Not needed to ride. They add badges riders and drivers can see.</p>
+        </div>
+        <ul className="grid gap-4 md:grid-cols-2">
+          {OPTIONAL.map((k) => (
+            <DocCard key={k} kind={k} name={st.kinds[k]} d={docs[k]} busy={busy === k} aiCheck={st.ai_check} compact onUpload={upload} />
+          ))}
+        </ul>
+      </section>
+
+      <Card id="bike" icon={<Bike />} title="Your bike" description="Riders see the model, colour and number plate so they can spot you at the pin.">
+        <form onSubmit={saveBike} className="grid gap-4 sm:grid-cols-[1.4fr_1fr_1fr_auto] sm:items-end">
+          <Field label="Make and model" htmlFor="bm">
+            <TextInput id="bm" required placeholder="Honda Shine" value={bike.make_model} onChange={(e) => setBike({ ...bike, make_model: e.target.value })} />
+          </Field>
+          <Field label="Colour" htmlFor="bc">
+            <TextInput id="bc" placeholder="Black" value={bike.colour} onChange={(e) => setBike({ ...bike, colour: e.target.value })} />
+          </Field>
+          <Field label="Number plate" htmlFor="bp">
+            <TextInput id="bp" required placeholder="AP39 AB 1234" value={bike.plate} onChange={(e) => setBike({ ...bike, plate: e.target.value.toUpperCase() })} />
+          </Field>
+          <Button type="submit" size="lg" disabled={busy === "bike"}>
+            {busy === "bike" && <Spinner />} Save bike
+          </Button>
+        </form>
+      </Card>
+
+      {next && driverReady && st.user.vehicle && (
+        <Button size="lg" onClick={() => router.push(next)} className="justify-self-start">
+          All set. Continue <ArrowRight className="size-4" aria-hidden />
+        </Button>
+      )}
+
+      <p className="flex items-start gap-2 text-xs leading-relaxed text-porcelain/45">
+        <ShieldCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
+        Only our review team can open your files. We keep only the last four characters of each number. See the privacy notice for
+        how long we keep things.
+      </p>
     </div>
   );
 }

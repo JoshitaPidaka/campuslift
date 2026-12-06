@@ -21,8 +21,10 @@ from ..common import (
 from ..db import get_db
 from ..models import Booking, RideRequest, Trip, TripPin, User
 from ..realtime import notify
+from ..trust import driver_stats, zone_for, zones
 from ..schemas import (
     DRIVER_DOCS,
+    FEATURES,
     RideRequestIn,
     SearchIn,
     TripIn,
@@ -83,7 +85,7 @@ def _require_driver(user: User) -> None:
     if not user.vehicle:
         raise HTTPException(403, "Add your bike before offering a ride.")
     if doc_status(user, DRIVER_DOCS) != "verified":
-        raise HTTPException(403, "Verify your driving licence and RC before offering a ride.")
+        raise HTTPException(403, "Verify your Aadhaar, driving licence and RC before offering a ride.")
 
 
 @router.post("/trips")
@@ -114,7 +116,9 @@ async def publish_trip(body: TripIn, user: User = Depends(current_user), db: Asy
         repeat_days=sorted(set(body.repeat_days)),
         route_label=route["label"], route_coords=coords, route_cum_km=cum,
         distance_km=route["distance_km"], duration_min=route["duration_min"],
-        seats=1, fare=body.fare, note=body.note.strip(), women_only=body.women_only,
+        seats=1, fare=body.fare, fare_negotiable=body.fare_negotiable,
+        features=[f for f in FEATURES if f in body.features],
+        note=body.note.strip(), women_only=body.women_only,
     )
     placed = []
     for p in body.pins:
@@ -179,7 +183,14 @@ async def trip_detail(trip_id: str, d: date | None = Query(default=None, alias="
                 Booking.status.in_(("requested", "confirmed", "riding")),
             )
         )
-    return {**trip_out(trip), "date": d, "seats_left": await seats_left(db, trip, d) if d else 0, "my_booking_id": mine}
+    all_zones = await zones(db)
+    out = trip_out(trip)
+    for pin in out["pins"]:
+        pin["zone"] = zone_for(all_zones, pin["lat"], pin["lng"])
+    return {
+        **out, "date": d, "seats_left": await seats_left(db, trip, d) if d else 0, "my_booking_id": mine,
+        "driver_stats": (await driver_stats(db, {trip.driver_id}))[trip.driver_id],
+    }
 
 
 @router.delete("/trips/{trip_id}")
@@ -193,6 +204,7 @@ async def cancel_trip(trip_id: str, user: User = Depends(current_user), db: Asyn
     ).all()
     for b in active:
         b.status = "cancelled"
+        b.cancelled_by = "driver"
         await notify(db, b.rider_id, "trip_cancelled", "Your driver cancelled this ride", f"{trip.from_label} to {trip.to_label} on {b.ride_date:%a %d %b}.", "/app/find")
     await db.commit()
     return {"ok": True}
@@ -238,6 +250,7 @@ async def search(body: SearchIn, user: User = Depends(current_user), db: AsyncSe
         w0, w1 = w1, w0
     mid = (w0 + w1) / 2
     recommended, other = [], []
+    all_zones = await zones(db)
     for t in trips:
         if not occurs_on(t, body.ride_date) or (t.women_only and user.gender != "woman"):
             continue
@@ -253,7 +266,10 @@ async def search(body: SearchIn, user: User = Depends(current_user), db: AsyncSe
             "date": body.ride_date,
             "driver": user_public(t.driver),
             "fare": p.fare,
-            "pickup": {**pin_out(p), "time": add_minutes(t.depart_time, p.offset_min).strftime("%H:%M")},
+            "fare_negotiable": t.fare_negotiable,
+            "estimated_fare": geo.fare_for(t.distance_km * (1 - p.frac)),
+            "features": [f for f in (t.features or []) if f in FEATURES],
+            "pickup": {**pin_out(p), "time": add_minutes(t.depart_time, p.offset_min).strftime("%H:%M"), "zone": zone_for(all_zones, p.lat, p.lng)},
             "walk_km": m["walk_km"],
             "walk_min": max(1, round(m["walk_km"] / 0.08)),  # about 5 km/h
             "destination": t.to_label,
@@ -263,10 +279,14 @@ async def search(body: SearchIn, user: User = Depends(current_user), db: AsyncSe
             "women_only": t.women_only,
             "repeat_days": t.repeat_days,
             "seats_left": left,
+            "arrive_time": add_minutes(t.depart_time, t.duration_min).strftime("%H:%M"),
             "score": round(abs(m["eta"] - mid) / 10 + m["walk_km"] * 2 - (3 if t.driver.vehicle and user_public(t.driver)["driver_verified"] else 0), 2),
         }
         fits = w0 - 5 <= m["eta"] <= w1 + 5 and m["walk_km"] <= body.walk_km
         (recommended if fits else other).append(card)
+    stats = await driver_stats(db, {c["driver"]["id"] for c in recommended + other})
+    for c in recommended + other:
+        c["driver_stats"] = stats.get(c["driver"]["id"])
     recommended.sort(key=lambda c: c["score"])
     other.sort(key=lambda c: (c["pickup"]["time"], c["walk_km"]))
     return {"recommended": recommended, "other": other}
@@ -286,6 +306,7 @@ async def post_request(body: RideRequestIn, user: User = Depends(current_user), 
         from_label=body.origin.label, from_lat=body.origin.lat, from_lng=body.origin.lng,
         to_label=body.destination.label, to_lat=body.destination.lat, to_lng=body.destination.lng,
         ride_date=body.ride_date, window_start=body.window_start, window_end=body.window_end, note=body.note.strip(),
+        fare_negotiable=body.fare_negotiable,
     )
     db.add(r)
     await db.commit()

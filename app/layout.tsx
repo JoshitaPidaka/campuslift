@@ -9,14 +9,14 @@ const anekDeva = Anek_Devanagari({ variable: "--font-anek-deva", subsets: ["deva
 
 export const metadata: Metadata = {
   title: {
-    default: "CampusLift: shared bike rides to VIT-AP",
+    default: "CampusLift: shared bike rides for students",
     template: "%s · CampusLift",
   },
   description:
-    "Verified VIT-AP students share the rides they already make. Pick a pin on their route, see the time and fare, and book the seat.",
+    "Verified students share the rides they already make. Pick a pin on their route, see the time and estimated cost, and request the seat.",
   applicationName: "CampusLift",
   openGraph: {
-    title: "CampusLift: shared bike rides to VIT-AP",
+    title: "CampusLift: shared bike rides for students",
     description: "Book a seat on a ride already going your way.",
     type: "website",
   },
@@ -26,7 +26,10 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#131a2c",
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#131a2c" },
+    { media: "(prefers-color-scheme: light)", color: "#f6f2ec" },
+  ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

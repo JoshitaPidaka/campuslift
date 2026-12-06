@@ -14,13 +14,13 @@ export const places = [
   "Krishnayapalem",
   "Ainavolu",
   "Guntur",
-  "VIT-AP University",
+  "University campus",
 ];
 
 /** From / To plate. Native selects: fast, accessible and familiar on phones. */
 export function SeatSearch() {
   const [from, setFrom] = useState("Tadepalli");
-  const [to, setTo] = useState("VIT-AP University");
+  const [to, setTo] = useState("University campus");
   return (
     <form action="/rides" method="get" className="rounded-md border-[3px] border-asphalt bg-card text-card-foreground shadow-plate">
       <div className="relative">

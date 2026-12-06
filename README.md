@@ -50,7 +50,7 @@ Open http://localhost:3000. The site forwards `/api/*` to the backend on port 80
 - **Log in** with any email. In dev mode the 6-digit code appears on screen as "Test mode". To email real codes, set `CL_RESEND_API_KEY`.
 - **Offer a ride**: verify first on the DigiLocker practice screen (sandbox mode, no real DigiLocker account involved), add your bike, then publish.
 - **Find a ride**: the sample drivers accept within a few seconds and move along their route, so you can try the live map, pickup code, check-out and rating.
-- **Admin**: put your email in `CL_ADMIN_EMAILS` to review uploaded documents at `/app/admin`.
+- **Admin**: put your email in `CL_ADMIN_EMAILS` to open the admin console at `/admin`: figures, document review, reports, pickup zones and members.
 
 ## Going live
 
@@ -60,7 +60,7 @@ Step-by-step for Supabase, Render, Vercel and your .com domain: [DEPLOY.md](DEPL
 | --- | --- |
 | Supabase database | `CL_DATABASE_URL` = session-pooler URI with `+asyncpg` |
 | Supabase email login | `CL_AUTH_MODE=supabase`, `CL_SUPABASE_URL`, `CL_SUPABASE_ANON_KEY`. In Supabase, add `{{ .Token }}` to the Magic Link email template, keep the code length at 6, and set up custom SMTP (the built-in sender has tight limits). |
-| College emails only | `CL_ALLOWED_EMAIL_DOMAIN=vitapstudent.ac.in` |
+| College emails only | `CL_ALLOWED_EMAIL_DOMAIN=yourcollege.ac.in` |
 | Real DigiLocker | Once the API Setu partner account is approved: `CL_DIGILOCKER_MODE=live`, client id, secret, redirect URI |
 | Separate API host | `API_URL` for the website build; `NEXT_PUBLIC_WS_URL` for live updates |
 

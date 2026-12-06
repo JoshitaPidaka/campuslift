@@ -1,7 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import { api, getToken, setToken } from "./api";
+import { api, apiUrl, getToken, setToken } from "./api";
 import type { Me } from "./types";
 
 interface SessionState {
@@ -15,25 +15,34 @@ interface SessionState {
   signOut: () => void;
 }
 
-export const useSession = create<SessionState>((set, get) => ({
+// One request for /me at a time: every caller that asks while it is in flight gets the same answer,
+// so a second caller never mistakes "still loading" for "signed out".
+let inflight: Promise<Me | null> | null = null;
+
+export const useSession = create<SessionState>((set) => ({
   me: null,
   status: "idle",
   unread: 0,
-  async load() {
+  load() {
     if (!getToken()) {
       set({ status: "signed-out", me: null });
-      return null;
+      return Promise.resolve(null);
     }
-    if (get().status === "loading") return get().me;
+    if (inflight) return inflight;
     set({ status: "loading" });
-    try {
-      const me = await api<Me>("/me");
-      set({ me, status: "ready" });
-      return me;
-    } catch {
-      set({ status: "signed-out", me: null });
-      return null;
-    }
+    inflight = api<Me>("/me")
+      .then((me) => {
+        set({ me, status: "ready" });
+        return me;
+      })
+      .catch(() => {
+        set({ status: "signed-out", me: null });
+        return null;
+      })
+      .finally(() => {
+        inflight = null;
+      });
+    return inflight;
   },
   setMe: (me) => set({ me }),
   setUnread: (n) => set((s) => ({ unread: typeof n === "function" ? n(s.unread) : n })),
@@ -46,3 +55,16 @@ export const useSession = create<SessionState>((set, get) => ({
     set({ me: null, status: "signed-out", unread: 0 });
   },
 }));
+
+/**
+ * Log out everywhere this browser is concerned: end the session on the server, forget the token and
+ * load the login page fresh, so no screen of the app keeps polling with a token that is gone.
+ */
+export async function logOut(to = "/auth?mode=login") {
+  const token = getToken();
+  if (token) {
+    await fetch(apiUrl("/auth/logout"), { method: "POST", headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
+  }
+  setToken(null);
+  window.location.replace(to);
+}

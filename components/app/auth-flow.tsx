@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Check, MailCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, AtSign, Check, MailCheck, MessageSquareText } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Image from "next/image";
 import Link from "next/link";
@@ -17,39 +17,57 @@ import { cn } from "@/lib/utils";
 import { Field, Segmented, Spinner, TextInput } from "./kit";
 
 type Step = "email" | "code" | "profile" | "terms";
+type Channel = "email" | "phone";
 type Role = "rider" | "driver" | "login";
 
 const COPY: Record<Role, { eyebrow: string; title: string; body: string; image: string; caption: string }> = {
   rider: {
     eyebrow: "Need a ride?",
     title: "Find a seat on a ride already going your way.",
-    body: "Log in with your email. We send a 6-digit code, no password to remember.",
+    body: "We send a 6-digit code to your email or phone. No password to remember.",
     image: "/media/ride-b/0010.webp",
     caption: "Pickups happen at pins the driver chose on their own route.",
   },
   driver: {
     eyebrow: "Offer a ride",
     title: "Share the empty seat on the ride you already make.",
-    body: "Log in with your email. Before your first ride, we check your licence and vehicle RC.",
+    body: "Sign in with a one-time code. Before your first ride, we check your Aadhaar, driving licence and vehicle RC.",
     image: "/media/stills/phone-routes.webp",
     caption: "You pick the road and up to six pickup pins. Riders come to you.",
   },
   login: {
     eyebrow: "Welcome back",
     title: "Log in to CampusLift.",
-    body: "Enter your email and we will send you a 6-digit code.",
+    body: "Enter your email or mobile number and we will send you a 6-digit code.",
     image: "/media/stills/road-undavalli.webp",
-    caption: "Shared bike rides between Vijayawada, Mangalagiri and VIT-AP.",
+    caption: "Shared bike rides between Vijayawada, Mangalagiri, Guntur and campus.",
   },
 };
 
 const RULES = [
-  "I am a current student or staff member, and the details I give are true.",
-  "Riders wear a helmet. Drivers carry a licence, RC and valid insurance.",
-  "The fare is a cost share for fuel, not a taxi fare. No profit is made.",
-  "I share the 4-digit pickup code only once I am with my driver.",
-  "I will cancel early if my plans change, and report anything unsafe.",
+  "I am 18 or older, and the details and documents I give are true and my own.",
+  "Both of us wear helmets. As a driver I carry a valid licence, RC and insurance.",
+  "Any cost share is agreed and paid directly between us, in cash or UPI. CampusLift never handles money.",
+  "CampusLift only connects people. Each ride is my own choice, taken at my own risk.",
+  "I share the pickup code only once I am with my driver, and I report anything unsafe.",
 ];
+
+/** Latest date of birth that is 18 today, as YYYY-MM-DD. */
+function adultCutoff() {
+  const d = new Date();
+  d.setFullYear(d.getFullYear() - 18);
+  return d.toISOString().slice(0, 10);
+}
+
+function ageOn(dob: string) {
+  const b = new Date(dob + "T00:00:00");
+  const n = new Date();
+  let a = n.getFullYear() - b.getFullYear();
+  if (n.getMonth() < b.getMonth() || (n.getMonth() === b.getMonth() && n.getDate() < b.getDate())) a -= 1;
+  return a;
+}
+
+const tenDigits = (v: string) => v.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "").slice(-10);
 
 const slide = {
   initial: { opacity: 0, x: 28 },
@@ -67,7 +85,10 @@ export function AuthFlow() {
   const { signIn, setMe, me } = useSession();
 
   const [step, setStep] = useState<Step>("email");
+  const [channel, setChannel] = useState<Channel>("email");
+  const [phoneOn, setPhoneOn] = useState(false);
   const [email, setEmail] = useState("");
+  const [mobile, setMobile] = useState("");
   const [code, setCode] = useState("");
   const [devCode, setDevCode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -81,6 +102,7 @@ export function AuthFlow() {
     name: "",
     phone: "",
     gender: "",
+    date_of_birth: "",
     programme: "",
     emergency_name: "",
     emergency_phone: "",
@@ -88,6 +110,15 @@ export function AuthFlow() {
   const [agreed, setAgreed] = useState(false);
   const verifying = useRef(false);
   const emailRef = useRef<HTMLInputElement>(null);
+  const contact = channel === "email" ? { email: email.trim().toLowerCase() } : { phone: tenDigits(mobile) };
+  const contactLabel = channel === "email" ? email.trim().toLowerCase() : `+91 ${tenDigits(mobile).replace(/(\d{5})(\d{5})/, "$1 $2")}`;
+
+  // Text-message codes appear once the SMS provider is switched on
+  useEffect(() => {
+    api<{ phone?: boolean }>("/auth/config")
+      .then((c) => setPhoneOn(!!c.phone))
+      .catch(() => {});
+  }, []);
 
   const destination = () => {
     if (next?.startsWith("/app")) return next;
@@ -102,8 +133,8 @@ export function AuthFlow() {
         setMe(u);
         if (u.onboarded) router.replace(destination());
         else {
-          setProfile((p) => ({ ...p, name: u.name === u.first ? "" : u.name }));
-          setStep(u.name && u.name !== u.first ? "terms" : "profile");
+          setProfile((p) => ({ ...p, name: u.name === u.first ? "" : u.name, phone: u.phone || p.phone }));
+          setStep(u.name && u.name !== u.first && u.date_of_birth ? "terms" : "profile");
         }
       })
       .catch(() => {});
@@ -119,15 +150,19 @@ export function AuthFlow() {
   async function sendCode(e?: FormEvent) {
     e?.preventDefault();
     setError(null);
-    const value = email.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value)) {
+    if (channel === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) {
       setError("Enter a valid email address.");
+      emailRef.current?.focus();
+      return;
+    }
+    if (channel === "phone" && !/^[6-9]\d{9}$/.test(tenDigits(mobile))) {
+      setError("Enter a 10-digit Indian mobile number.");
       emailRef.current?.focus();
       return;
     }
     setBusy(true);
     try {
-      const r = await api<{ sent: boolean; dev_code: string | null }>("/auth/code", { body: { email: value } });
+      const r = await api<{ sent: boolean; dev_code: string | null }>("/auth/code", { body: contact });
       setDevCode(r.dev_code);
       setCode("");
       setResendAt(Date.now() + 30_000);
@@ -147,15 +182,14 @@ export function AuthFlow() {
     setError(null);
     setBusy(true);
     try {
-      const r = await api<{ token: string; user: Me }>("/auth/verify", {
-        body: { email: email.trim().toLowerCase(), code: value },
-      });
+      const r = await api<{ token: string; user: Me }>("/auth/verify", { body: { ...contact, code: value } });
       signIn(r.token, r.user);
       if (r.user.onboarded) {
         toast.success(`Welcome back, ${r.user.first}`);
         router.replace(destination());
       } else {
-        setStep(r.user.name && r.user.name !== r.user.first ? "terms" : "profile");
+        setProfile((p) => ({ ...p, phone: r.user.phone || p.phone }));
+        setStep(r.user.name && r.user.name !== r.user.first && r.user.date_of_birth ? "terms" : "profile");
       }
     } catch (err) {
       setError((err as ApiError).message);
@@ -169,7 +203,12 @@ export function AuthFlow() {
   function saveProfile(e: FormEvent) {
     e.preventDefault();
     if (profile.name.trim().length < 2) return setError("Enter your full name.");
-    if (!/^[6-9]\d{9}$/.test(profile.phone.replace(/\D/g, "").slice(-10))) return setError("Enter a 10-digit mobile number.");
+    if (!/^[6-9]\d{9}$/.test(tenDigits(profile.phone))) return setError("Enter a 10-digit mobile number.");
+    if (!profile.date_of_birth) return setError("Add your date of birth.");
+    if (ageOn(profile.date_of_birth) < 18) return setError("You need to be 18 or older to use CampusLift.");
+    if (!profile.gender) return setError("Choose male, female or other.");
+    if (profile.emergency_phone && !/^[6-9]\d{9}$/.test(tenDigits(profile.emergency_phone)))
+      return setError("Check the emergency contact number.");
     setError(null);
     setStep("terms");
   }
@@ -181,7 +220,14 @@ export function AuthFlow() {
     try {
       const u = await api<Me>("/me", {
         method: "PUT",
-        body: { ...profile, phone: profile.phone.replace(/\D/g, "").slice(-10), accept_terms: true, women_only: false },
+        body: {
+          ...profile,
+          phone: tenDigits(profile.phone),
+          emergency_phone: profile.emergency_phone ? tenDigits(profile.emergency_phone) : "",
+          date_of_birth: profile.date_of_birth || me?.date_of_birth || null,
+          accept_terms: true,
+          women_only: false,
+        },
       });
       setMe(u);
       toast.success(`You're in, ${u.first}`);
@@ -250,20 +296,60 @@ export function AuthFlow() {
                   <h1 className="text-[2rem] sm:text-[2.3rem]">{copy.title}</h1>
                   <p className="mt-3 leading-relaxed text-porcelain/65">{copy.body}</p>
                 </div>
-                <Field label="Email" htmlFor="email" error={error}>
-                  <TextInput
-                    ref={emailRef}
-                    id="email"
-                    type="email"
-                    inputMode="email"
-                    autoComplete="email"
-                    autoFocus
-                    placeholder="you@vitapstudent.ac.in"
-                    value={email}
-                    aria-invalid={!!error}
-                    onChange={(e) => setEmail(e.target.value)}
+                {phoneOn && (
+                  <Segmented
+                    id="channel"
+                    value={channel}
+                    onChange={(c) => {
+                      setChannel(c);
+                      setError(null);
+                      setTimeout(() => emailRef.current?.focus(), 0);
+                    }}
+                    options={[
+                      { value: "email", label: "Email" },
+                      { value: "phone", label: "Mobile number" },
+                    ]}
                   />
-                </Field>
+                )}
+                {channel === "email" ? (
+                  <Field label="Email address" htmlFor="email" error={error}>
+                    <div className="relative">
+                      <AtSign className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-porcelain/35" aria-hidden />
+                      <TextInput
+                        ref={emailRef}
+                        id="email"
+                        type="email"
+                        inputMode="email"
+                        autoComplete="email"
+                        autoFocus
+                        placeholder="name@gmail.com"
+                        value={email}
+                        aria-invalid={!!error}
+                        onChange={(e) => setEmail(e.target.value)}
+                        className="pl-11"
+                      />
+                    </div>
+                  </Field>
+                ) : (
+                  <Field label="Mobile number" htmlFor="mobile" error={error} hint="We text you a 6-digit code. Standard SMS rates may apply.">
+                    <div className="flex h-12 overflow-hidden rounded-xl border border-porcelain/10 bg-navy-2 transition-[border-color,box-shadow] focus-within:border-smoky focus-within:shadow-[0_0_0_3px_color-mix(in_oklab,var(--color-smoky)_25%,transparent)]">
+                      <span className="grid place-items-center border-r border-porcelain/10 px-3.5 text-[15px] font-semibold text-porcelain/70">+91</span>
+                      <input
+                        ref={emailRef}
+                        id="mobile"
+                        type="tel"
+                        inputMode="numeric"
+                        autoComplete="tel-national"
+                        autoFocus
+                        placeholder="98765 43210"
+                        value={mobile}
+                        aria-invalid={!!error}
+                        onChange={(e) => setMobile(e.target.value.replace(/[^\d\s+]/g, ""))}
+                        className="min-w-0 flex-1 bg-transparent px-3.5 text-[16px] tracking-wide text-porcelain outline-none placeholder:text-porcelain/35"
+                      />
+                    </div>
+                  </Field>
+                )}
                 <Button type="submit" size="lg" disabled={busy} className="w-full">
                   {busy ? <Spinner /> : null} Send code <ArrowRight className="size-4" aria-hidden />
                 </Button>
@@ -285,12 +371,11 @@ export function AuthFlow() {
               <motion.div key="code" {...slide} className="grid gap-7">
                 <div>
                   <span className="mb-5 grid size-12 place-items-center rounded-2xl bg-navy-2 text-mauve">
-                    <MailCheck className="size-6" aria-hidden />
+                    {channel === "email" ? <MailCheck className="size-6" aria-hidden /> : <MessageSquareText className="size-6" aria-hidden />}
                   </span>
-                  <h1 className="text-[2rem]">Check your email</h1>
+                  <h1 className="text-[2rem]">{channel === "email" ? "Check your email" : "Check your messages"}</h1>
                   <p className="mt-3 leading-relaxed text-porcelain/65">
-                    We sent a 6-digit code to <span className="font-semibold text-porcelain">{email.trim().toLowerCase()}</span>.
-                    It works for 10 minutes.
+                    We sent a 6-digit code to <span className="font-semibold text-porcelain">{contactLabel}</span>. It works for 10 minutes.
                   </p>
                 </div>
                 {devCode && (
@@ -302,8 +387,8 @@ export function AuthFlow() {
                     }}
                     className="rounded-2xl border border-dashed border-smoky/50 bg-smoky/10 px-4 py-3 text-left text-sm leading-relaxed text-porcelain/80 transition-colors hover:bg-smoky/15"
                   >
-                    <span className="font-semibold text-porcelain">Test mode:</span> email sending is not connected yet, so
-                    here is your code: <span className="font-bold tracking-[0.2em] text-porcelain">{devCode}</span>. Tap to use
+                    <span className="font-semibold text-porcelain">Test mode:</span> {channel === "email" ? "email" : "text message"}{" "}
+                    sending is not connected yet, so here is your code: <span className="font-bold tracking-[0.2em] text-porcelain">{devCode}</span>. Tap to use
                     it.
                   </button>
                 )}
@@ -335,7 +420,7 @@ export function AuthFlow() {
                     </InputOTPGroup>
                   </InputOTP>
                   {error && (
-                    <p role="alert" className="text-sm text-[#e6a5a0]">
+                    <p role="alert" className="text-sm text-bad">
                       {error}
                     </p>
                   )}
@@ -352,7 +437,7 @@ export function AuthFlow() {
                     }}
                     className="inline-flex items-center gap-1.5 font-semibold text-porcelain/60 hover:text-porcelain"
                   >
-                    <ArrowLeft className="size-4" aria-hidden /> Change email
+                    <ArrowLeft className="size-4" aria-hidden /> {channel === "email" ? "Change email" : "Change number"}
                   </button>
                   <button
                     type="button"
@@ -369,13 +454,13 @@ export function AuthFlow() {
             {step === "profile" && (
               <motion.form key="profile" {...slide} onSubmit={saveProfile} className="grid gap-6" noValidate>
                 <div>
-                  <p className="mb-2 text-sm font-semibold text-mauve">Email verified</p>
+                  <p className="mb-2 text-sm font-semibold text-mauve">{channel === "phone" || me?.phone_verified ? "Number verified" : "Email verified"}</p>
                   <h1 className="text-[2rem]">Tell riders who you are</h1>
                   <p className="mt-3 leading-relaxed text-porcelain/65">
-                    Your first name and programme show on rides. Your number is shared only after a ride is confirmed.
+                    Your first name shows on rides. Your number is shared only once a ride is confirmed.
                   </p>
                 </div>
-                <Field label="Full name" htmlFor="name">
+                <Field label="Full name" htmlFor="name" hint="As it appears on your Aadhaar.">
                   <TextInput
                     id="name"
                     autoComplete="name"
@@ -384,24 +469,28 @@ export function AuthFlow() {
                     onChange={(e) => setProfile({ ...profile, name: e.target.value })}
                   />
                 </Field>
-                <div className="grid gap-6 sm:grid-cols-2">
+                <div className="grid items-start gap-6 sm:grid-cols-2">
                   <Field label="Mobile number" htmlFor="phone">
                     <TextInput
                       id="phone"
                       type="tel"
                       inputMode="tel"
                       autoComplete="tel-national"
-                      placeholder="98xxxxxxxx"
+                      placeholder="98765 43210"
                       value={profile.phone}
+                      readOnly={!!me?.phone_verified}
+                      className={cn(me?.phone_verified && "cursor-not-allowed text-porcelain/60")}
                       onChange={(e) => setProfile({ ...profile, phone: e.target.value })}
                     />
                   </Field>
-                  <Field label="Programme and year" htmlFor="programme">
+                  <Field label="Date of birth" htmlFor="dob">
                     <TextInput
-                      id="programme"
-                      placeholder="B.Tech CSE, 2nd year"
-                      value={profile.programme}
-                      onChange={(e) => setProfile({ ...profile, programme: e.target.value })}
+                      id="dob"
+                      type="date"
+                      max={adultCutoff()}
+                      min="1925-01-01"
+                      value={profile.date_of_birth}
+                      onChange={(e) => setProfile({ ...profile, date_of_birth: e.target.value })}
                     />
                   </Field>
                 </div>
@@ -411,33 +500,45 @@ export function AuthFlow() {
                     value={profile.gender}
                     onChange={(g) => setProfile({ ...profile, gender: g })}
                     options={[
-                      { value: "woman", label: "Woman" },
-                      { value: "man", label: "Man" },
+                      { value: "man", label: "Male" },
+                      { value: "woman", label: "Female" },
                       { value: "other", label: "Other" },
                     ]}
                   />
                 </Field>
-                <div className="grid gap-6 sm:grid-cols-2">
-                  <Field label="Emergency contact" htmlFor="ecn">
+                <Field label="Course or work (optional)" htmlFor="programme">
+                  <TextInput
+                    id="programme"
+                    placeholder="B.Tech CSE, 2nd year"
+                    value={profile.programme}
+                    onChange={(e) => setProfile({ ...profile, programme: e.target.value })}
+                  />
+                </Field>
+                <div className="grid items-start gap-6 sm:grid-cols-2">
+                  <Field label="Emergency contact name" htmlFor="ecn">
                     <TextInput
                       id="ecn"
-                      placeholder="Name"
+                      placeholder="Name and relation"
                       value={profile.emergency_name}
                       onChange={(e) => setProfile({ ...profile, emergency_name: e.target.value })}
                     />
                   </Field>
-                  <Field label="Their number" htmlFor="ecp">
+                  <Field label="Emergency contact number" htmlFor="ecp">
                     <TextInput
                       id="ecp"
                       type="tel"
                       inputMode="tel"
+                      placeholder="98765 43210"
                       value={profile.emergency_phone}
                       onChange={(e) => setProfile({ ...profile, emergency_phone: e.target.value })}
                     />
                   </Field>
                 </div>
+                <p className="-mt-2 text-sm leading-relaxed text-porcelain/50">
+                  You must be 18 or older. Your date of birth can&apos;t be changed later without support.
+                </p>
                 {error && (
-                  <p role="alert" className="text-sm text-[#e6a5a0]">
+                  <p role="alert" className="text-sm text-bad">
                     {error}
                   </p>
                 )}
@@ -487,14 +588,24 @@ export function AuthFlow() {
                   >
                     {agreed && <Check className="size-3.5" strokeWidth={3} aria-hidden />}
                   </span>
-                  I agree to the community rules, the{" "}
-                  <Link href="/legal/terms" className="contents underline">
-                    terms
-                  </Link>{" "}
-                  and the privacy notice.
+                  <span>
+                    I agree to the community rules, the{" "}
+                    <Link href="/legal/terms" target="_blank" className="font-semibold underline underline-offset-2">
+                      terms of use
+                    </Link>
+                    , the{" "}
+                    <Link href="/legal/ride-terms" target="_blank" className="font-semibold underline underline-offset-2">
+                      ride terms
+                    </Link>{" "}
+                    and the{" "}
+                    <Link href="/legal/privacy" target="_blank" className="font-semibold underline underline-offset-2">
+                      privacy notice
+                    </Link>
+                    . I understand CampusLift is only a platform and is not responsible for rides or payments.
+                  </span>
                 </label>
                 {error && (
-                  <p role="alert" className="text-sm text-[#e6a5a0]">
+                  <p role="alert" className="text-sm text-bad">
                     {error}
                   </p>
                 )}

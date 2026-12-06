@@ -1,7 +1,7 @@
 import raw from "./routes.json";
 
 /**
- * Real road geometry, Tadepalli to VIT-AP, precomputed from OSRM (OpenStreetMap data).
+ * Real road geometry, Tadepalli to campus, precomputed from OSRM (OpenStreetMap data).
  * Pin places were reverse-geocoded with Nominatim. The rider, times and fares are samples.
  */
 export type LngLat = [number, number];

@@ -66,3 +66,37 @@ export function nowHHMM(addMin = 0) {
   const d = new Date(Date.now() + addMin * 60000);
   return `${String(d.getHours()).padStart(2, "0")}:${String(Math.floor(d.getMinutes() / 5) * 5).padStart(2, "0")}`;
 }
+
+export const FEATURE_LABEL: Record<string, string> = {
+  spare_helmet: "Helmet provided",
+  quiet: "Quiet ride",
+  bag_space: "Pillion bag space",
+};
+
+export const RATING_TAG_LABEL: Record<string, string> = {
+  on_time: "On time",
+  clear_communication: "Clear communication",
+  respectful: "Respectful",
+  easy_pickup: "Easy pickup",
+  safe_riding: "Safe riding",
+};
+
+/** "98765 43210" -> "98••• ••210" */
+export function maskPhone(p: string) {
+  const d = p.replace(/\D/g, "").slice(-10);
+  if (d.length < 10) return p;
+  return `+91 ${d.slice(0, 2)}••• ••${d.slice(7)}`;
+}
+
+export function timeAgo(iso: string) {
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  if (s < 86400 * 7) return `${Math.floor(s / 86400)} d ago`;
+  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}
+
+export function prettyDate(iso: string) {
+  return new Date(iso.length === 10 ? iso + "T00:00:00" : iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+}

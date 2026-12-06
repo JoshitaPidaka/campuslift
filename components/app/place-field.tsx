@@ -159,7 +159,7 @@ export function PlaceField({
           }}
           className={cn(
             "h-12 w-full truncate rounded-xl border border-porcelain/10 bg-navy-2 pr-10 pl-10 text-[16px] text-porcelain outline-none placeholder:text-porcelain/35",
-            "focus:border-smoky focus:shadow-[0_0_0_3px_rgb(115_137_171/0.25)]",
+            "focus:border-smoky focus:shadow-[0_0_0_3px_color-mix(in_oklab,var(--color-smoky)_25%,transparent)]",
           )}
         />
         {value && !open && (
@@ -185,7 +185,7 @@ export function PlaceField({
             exit={{ opacity: 0, y: -4, scale: 0.98, transition: { duration: 0.12 } }}
             transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
             style={{ transformOrigin: "top center" }}
-            className="absolute top-full right-0 left-0 z-30 mt-2 overflow-hidden rounded-2xl border border-porcelain/10 bg-navy-2 shadow-[0_24px_48px_-16px_rgb(5_8_16/0.8)]"
+            className="absolute top-full right-0 left-0 z-30 mt-2 overflow-hidden rounded-2xl border border-porcelain/10 bg-navy-2 shadow-plate"
             data-lenis-prevent
           >
             <button

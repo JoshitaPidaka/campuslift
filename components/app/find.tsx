@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, BadgeCheck, Footprints, Megaphone, Pencil, Search } from "lucide-react";
+import { ArrowRight, BadgeCheck, Clock3, Footprints, MapPin, Megaphone, Pencil, Search, ShieldCheck, Star } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -9,10 +9,10 @@ import { MapView, type MapMarker } from "@/components/map/map-view";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { api, type ApiError } from "@/lib/client/api";
-import { clock, isoDate, relDay, repeatLabel } from "@/lib/client/format";
+import { clock, FEATURE_LABEL, isoDate, relDay, repeatLabel } from "@/lib/client/format";
 import type { Place, SearchCard } from "@/lib/client/types";
 import { cn } from "@/lib/utils";
-import { Avatar, Empty, Field, SampleTag, Spinner, TextArea, listMotion } from "./kit";
+import { Avatar, Badge, Empty, Field, SampleTag, Spinner, TextArea, listMotion } from "./kit";
 import { PlaceField, presets } from "./place-field";
 import { DayPicker, TimeInput } from "./when";
 
@@ -28,58 +28,109 @@ function defaults() {
   return { date, start: f(m), end: f(Math.min(m + 120, 23 * 60 + 45)) };
 }
 
+/** Straight-line distance in km, for the cost estimate on a request. */
+function km(a: Place, b: Place) {
+  const r = Math.PI / 180;
+  const h = Math.sin(((b.lat - a.lat) * r) / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(((b.lng - a.lng) * r) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+}
+
+/** Same rule as the server: about ₹3 a km by road, rounded to ₹5, between ₹10 and ₹50. */
+export const estimateFare = (roadKm: number) => Math.min(50, Math.max(10, Math.round((roadKm * 3) / 5) * 5));
+
 function RideCard({ c, active, onHover }: { c: SearchCard; active: boolean; onHover: (id: string | null) => void }) {
   const v = c.driver.vehicle;
+  const s = c.driver_stats;
+  const walkM = Math.round(c.walk_km * 1000);
   return (
     <motion.li variants={listMotion.item} onMouseEnter={() => onHover(c.trip_id)} onMouseLeave={() => onHover(null)}>
       <Link
         href={`/app/ride/${c.trip_id}?date=${c.date}&pin=${c.pickup.id}`}
         className={cn(
-          "group block rounded-[1.5rem] border bg-espresso/70 p-5 transition-[border-color,background-color,transform] active:scale-[0.99]",
-          active ? "border-mauve/60 bg-espresso" : "border-porcelain/[0.07] hover:border-porcelain/20",
+          "group block rounded-[1.5rem] border bg-navy-2/60 p-5 shadow-plate transition-[border-color,background-color,transform,box-shadow] duration-200 hover:-translate-y-0.5 active:scale-[0.99] sm:p-6",
+          active ? "border-mauve/55 bg-navy-2" : "border-porcelain/[0.08] hover:border-porcelain/20",
         )}
       >
+        {/* Driver */}
         <div className="flex items-start gap-3.5">
-          <Avatar user={c.driver} />
+          <Avatar user={c.driver} size={48} />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <p className="font-bold">{c.driver.name}</p>
+              <p className="truncate text-[1.02rem] font-bold">{c.driver.name}</p>
+              {c.driver.driver_verified && (
+                <Badge tone="ok">
+                  <BadgeCheck aria-hidden /> Verified
+                </Badge>
+              )}
               {c.driver.is_demo && <SampleTag />}
             </div>
             <p className="mt-0.5 truncate text-sm text-porcelain/55">
-              {v ? `${v.make_model}${v.colour ? `, ${v.colour}` : ""}` : "Bike not added"}
+              {v ? [v.make_model, v.colour, v.plate].filter(Boolean).join(" · ") : "Bike not added"}
             </p>
+            <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-porcelain/60">
+              <span className="inline-flex items-center gap-1">
+                <Star className="size-3.5 fill-mauve text-mauve" aria-hidden />
+                {s?.rating ? `${s.rating.toFixed(1)} (${s.ratings})` : "New driver"}
+              </span>
+              {s?.responds_min && (
+                <span className="inline-flex items-center gap-1">
+                  <Clock3 className="size-3.5" aria-hidden /> responds ~{s.responds_min} min
+                </span>
+              )}
+              {!!s?.completed && <span>{s.completed} rides</span>}
+            </p>
+          </div>
+          <div className="shrink-0 text-right">
+            <p className="text-[0.7rem] font-semibold tracking-wide text-porcelain/45 uppercase">Est. cost</p>
+            <p className="figures text-[1.7rem] leading-none font-extrabold tracking-tight">₹{c.fare}</p>
+            <p className={cn("mt-1 text-[11px] font-bold", c.fare_negotiable ? "text-ok" : "text-porcelain/40")}>
+              {c.fare_negotiable ? "Negotiable" : "Fixed share"}
+            </p>
+          </div>
+        </div>
+
+        {/* Pickup timeline */}
+        <div className="mt-5 grid grid-cols-[auto_1fr_auto] items-center gap-3 rounded-2xl bg-porcelain/[0.035] px-4 py-3.5 ring-1 ring-porcelain/[0.05] ring-inset">
+          <div>
+            <p className="text-[11px] font-semibold text-porcelain/45">Pickup</p>
+            <p className="figures text-lg leading-tight font-extrabold text-mauve">{clock(c.pickup.time)}</p>
+          </div>
+          <div className="relative flex items-center justify-center">
+            <span className="absolute inset-x-1 top-1/2 border-t border-dashed border-porcelain/20" aria-hidden />
+            <span className="relative inline-flex items-center gap-1 rounded-full bg-navy-2 px-2.5 py-1 text-[11px] font-semibold text-porcelain/65 ring-1 ring-porcelain/10">
+              <Footprints className="size-3" aria-hidden /> {c.walk_min} min · {walkM >= 1000 ? `${c.walk_km.toFixed(1)} km` : `${walkM} m`}
+            </span>
           </div>
           <div className="text-right">
-            <p className="text-[1.6rem] leading-none font-extrabold tabular-nums">₹{c.fare}</p>
-            <p className="mt-1 text-xs text-porcelain/45">cost share</p>
+            <p className="text-[11px] font-semibold text-porcelain/45">Arrives</p>
+            <p className="figures text-lg leading-tight font-extrabold">{clock(c.arrive_time)}</p>
           </div>
         </div>
-        <div className="mt-4 grid gap-2 border-t border-porcelain/[0.07] pt-4 text-sm sm:grid-cols-[1fr_auto] sm:items-end">
-          <div className="min-w-0">
-            <p className="text-porcelain/50">Pickup near</p>
-            <p className="mt-0.5 truncate font-semibold">
-              <span className="text-mauve">{clock(c.pickup.time)}</span> · {c.pickup.label}
-            </p>
-            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-porcelain/55">
-              <span className="inline-flex items-center gap-1">
-                <Footprints className="size-3.5" aria-hidden /> {c.walk_min} min walk
-              </span>
-              <span>To {c.destination}</span>
-              {c.repeat_days.length > 0 && <span>{repeatLabel(c.repeat_days)}</span>}
-            </p>
-          </div>
-          <div className="flex items-center justify-between gap-3 sm:justify-end">
-            <span className={cn("inline-flex items-center gap-1 text-xs font-semibold", c.driver.driver_verified ? "text-[#9cc5a9]" : "text-porcelain/45")}>
-              {c.driver.driver_verified ? <BadgeCheck className="size-3.5" aria-hidden /> : null}
-              Licence verified: {c.driver.driver_verified ? "Yes" : "No"}
-            </span>
-            <span className="inline-flex h-9 items-center gap-1.5 rounded-full bg-porcelain/[0.08] px-4 font-semibold transition-colors group-hover:bg-mauve group-hover:text-navy">
-              Select <ArrowRight className="size-4" aria-hidden />
-            </span>
-          </div>
+
+        <p className="mt-3.5 flex items-start gap-2 text-sm">
+          <MapPin className="mt-0.5 size-4 shrink-0 text-porcelain/45" aria-hidden />
+          <span className="min-w-0">
+            <span className="font-semibold">{c.pickup.label}</span>
+            <span className="text-porcelain/50"> → {c.destination}</span>
+          </span>
+        </p>
+
+        {/* Tags + action */}
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          {c.pickup.zone?.approved && (
+            <Badge tone="ok">
+              <ShieldCheck aria-hidden /> Approved zone
+            </Badge>
+          )}
+          {c.features.map((f) => (
+            <Badge key={f}>{FEATURE_LABEL[f]}</Badge>
+          ))}
+          {c.women_only && <Badge tone="accent">Women riders only</Badge>}
+          {c.repeat_days.length > 0 && <Badge>{repeatLabel(c.repeat_days)}</Badge>}
+          <span className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-full bg-porcelain/[0.08] px-4 text-sm font-semibold transition-colors group-hover:bg-mauve group-hover:text-navy">
+            View seat <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
+          </span>
         </div>
-        {c.women_only && <p className="mt-3 text-xs font-semibold text-mauve">Women riders only</p>}
       </Link>
     </motion.li>
   );
@@ -99,6 +150,7 @@ export function FindRide() {
   const [hover, setHover] = useState<string | null>(null);
   const [reqOpen, setReqOpen] = useState(false);
   const [reqNote, setReqNote] = useState("");
+  const [reqNegotiable, setReqNegotiable] = useState(true);
   const [reqBusy, setReqBusy] = useState(false);
 
   useEffect(() => {
@@ -128,7 +180,7 @@ export function FindRide() {
     setReqBusy(true);
     try {
       await api("/requests", {
-        body: { origin, destination: dest, ride_date: date, window_start: start, window_end: end, note: reqNote },
+        body: { origin, destination: dest, ride_date: date, window_start: start, window_end: end, note: reqNote, fare_negotiable: reqNegotiable },
       });
       setReqOpen(false);
       toast.success("Request posted", { description: "Drivers on your way can see it. We will tell you when one offers a ride." });
@@ -195,7 +247,7 @@ export function FindRide() {
                 </div>
               </Field>
               {error && (
-                <p role="alert" className="text-sm text-[#e6a5a0]">
+                <p role="alert" className="text-sm text-bad">
                   {error}
                 </p>
               )}
@@ -258,7 +310,7 @@ export function FindRide() {
             />
           )}
           <div className="mt-8 flex items-center gap-4 rounded-[1.5rem] bg-navy-2/70 p-5">
-            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-espresso text-mauve">
+            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-porcelain/[0.06] text-mauve">
               <Megaphone className="size-5" aria-hidden />
             </span>
             <div className="min-w-0 flex-1">
@@ -273,7 +325,7 @@ export function FindRide() {
       )}
 
       <Dialog open={reqOpen} onOpenChange={setReqOpen}>
-        <DialogContent className="max-w-md gap-0 rounded-[1.75rem] border-porcelain/10 bg-espresso p-0">
+        <DialogContent className="max-w-md gap-0 rounded-[1.75rem] border-porcelain/10 bg-navy-2 p-0">
           <div className="p-6 pb-0">
             <DialogTitle className="text-xl font-bold">Post a ride request</DialogTitle>
             <DialogDescription className="mt-1 text-porcelain/60">Drivers heading this way can offer you their ride.</DialogDescription>
@@ -304,10 +356,23 @@ export function FindRide() {
             </div>
           </dl>
           <div className="p-6">
+            {origin && dest && (
+              <div className="mb-4 flex items-center justify-between gap-4 rounded-2xl bg-porcelain/[0.04] px-4 py-3 ring-1 ring-porcelain/[0.06] ring-inset">
+                <div>
+                  <p className="text-xs font-semibold text-porcelain/50">Estimated cost share</p>
+                  <p className="figures text-xl font-extrabold">₹{estimateFare(km(origin, dest) * 1.3)}</p>
+                </div>
+                <label className="flex cursor-pointer items-center gap-2.5 text-sm font-semibold">
+                  <input type="checkbox" className="cl-check" checked={reqNegotiable} onChange={(e) => setReqNegotiable(e.target.checked)} />
+                  Can be negotiated
+                </label>
+              </div>
+            )}
             <TextArea placeholder="Anything drivers should know (optional)" value={reqNote} onChange={(e) => setReqNote(e.target.value)} maxLength={280} className="min-h-20" />
             <Button size="lg" className="mt-4 w-full" disabled={reqBusy} onClick={postRequest}>
               {reqBusy && <Spinner />} Post request
             </Button>
+            <p className="mt-3 text-center text-xs text-porcelain/45">Any cost share is agreed and paid directly to the driver. CampusLift never handles money.</p>
           </div>
         </DialogContent>
       </Dialog>

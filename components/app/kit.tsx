@@ -50,7 +50,7 @@ export function Field({
       </label>
       {children}
       {error ? (
-        <p role="alert" className="text-sm text-[#e6a5a0]">
+        <p role="alert" className="text-sm text-bad">
           {error}
         </p>
       ) : hint ? (
@@ -69,8 +69,8 @@ export const TextInput = forwardRef<HTMLInputElement, ComponentProps<"input">>(f
       ref={ref}
       className={cn(
         "h-12 w-full rounded-xl border border-porcelain/10 bg-navy-2 px-4 text-[16px] text-porcelain transition-[border-color,box-shadow] outline-none placeholder:text-porcelain/35",
-        "focus:border-smoky focus:shadow-[0_0_0_3px_rgb(115_137_171/0.25)] aria-invalid:border-[#e6a5a0]",
-        "[color-scheme:dark] disabled:opacity-50",
+        "focus:border-smoky focus:shadow-[0_0_0_3px_color-mix(in_oklab,var(--color-smoky)_25%,transparent)] aria-invalid:border-bad",
+        "disabled:opacity-50",
         className,
       )}
       {...props}
@@ -83,7 +83,7 @@ export function TextArea({ className, ...props }: ComponentProps<"textarea">) {
     <textarea
       className={cn(
         "min-h-24 w-full resize-none rounded-xl border border-porcelain/10 bg-navy-2 px-4 py-3 text-[16px] text-porcelain outline-none placeholder:text-porcelain/35",
-        "focus:border-smoky focus:shadow-[0_0_0_3px_rgb(115_137_171/0.25)]",
+        "focus:border-smoky focus:shadow-[0_0_0_3px_color-mix(in_oklab,var(--color-smoky)_25%,transparent)]",
         className,
       )}
       {...props}
@@ -171,7 +171,7 @@ export function Avatar({ user, size = 44, className }: { user: Pick<PublicUser, 
 
 export function Verified({ ok, label }: { ok: boolean; label?: string }) {
   return ok ? (
-    <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#9cc5a9]">
+    <span className="inline-flex items-center gap-1 text-xs font-semibold text-ok">
       <BadgeCheck className="size-3.5" aria-hidden />
       {label ?? "Verified"}
     </span>
@@ -192,9 +192,9 @@ export function SampleTag() {
 }
 
 const STATUS: Record<BookingStatus, { label: string; cls: string }> = {
-  requested: { label: "Waiting for driver", cls: "bg-smoky/20 text-[#b9c6dc]" },
-  confirmed: { label: "Confirmed", cls: "bg-[#8fae9a]/20 text-[#b6d3bf]" },
-  riding: { label: "On the way", cls: "bg-mauve/25 text-[#e2c9da]" },
+  requested: { label: "Waiting for driver", cls: "bg-smoky/20 text-info" },
+  confirmed: { label: "Confirmed", cls: "bg-sage/20 text-ok" },
+  riding: { label: "On the way", cls: "bg-mauve/25 text-rose" },
   completed: { label: "Checked out", cls: "bg-porcelain/10 text-porcelain/70" },
   declined: { label: "Declined", cls: "bg-porcelain/10 text-porcelain/55" },
   cancelled: { label: "Cancelled", cls: "bg-porcelain/10 text-porcelain/55" },
@@ -243,3 +243,93 @@ export const listMotion = {
     show: { opacity: 1, y: 0, transition: { duration: 0.32, ease: [0.23, 1, 0.32, 1] as const } },
   },
 };
+
+/** A titled card used across profile, safety and admin pages. */
+export function Card({
+  title,
+  description,
+  action,
+  icon,
+  children,
+  className,
+  id,
+}: {
+  title: ReactNode;
+  description?: ReactNode;
+  action?: ReactNode;
+  icon?: ReactNode;
+  children?: ReactNode;
+  className?: string;
+  id?: string;
+}) {
+  return (
+    <section
+      id={id}
+      className={cn(
+        "scroll-mt-24 rounded-[1.5rem] border border-porcelain/[0.08] bg-navy-2/55 p-5 shadow-plate sm:p-7",
+        className,
+      )}
+    >
+      <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <div className="flex min-w-0 items-start gap-3.5">
+          {icon && <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-porcelain/[0.06] text-mauve [&_svg]:size-5">{icon}</span>}
+          <div className="min-w-0">
+            <h2 className="text-[1.2rem] leading-tight font-bold tracking-[-0.02em]">{title}</h2>
+            {description && <p className="mt-1 text-sm leading-relaxed text-porcelain/55">{description}</p>}
+          </div>
+        </div>
+        {action}
+      </header>
+      {children && <div className="mt-6">{children}</div>}
+    </section>
+  );
+}
+
+/** Small rounded label: verification, tags, statuses. */
+export function Badge({
+  tone = "neutral",
+  className,
+  children,
+}: {
+  tone?: "neutral" | "ok" | "info" | "warn" | "bad" | "accent";
+  className?: string;
+  children: ReactNode;
+}) {
+  const tones = {
+    neutral: "bg-porcelain/[0.07] text-porcelain/70",
+    ok: "bg-sage/15 text-ok",
+    info: "bg-smoky/15 text-info",
+    warn: "bg-wait/15 text-warn",
+    bad: "bg-stop/12 text-bad",
+    accent: "bg-mauve/15 text-rose",
+  };
+  return (
+    <span className={cn("inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-bold whitespace-nowrap [&_svg]:size-3.5", tones[tone], className)}>
+      {children}
+    </span>
+  );
+}
+
+/** One figure with a label underneath, for stat rows. */
+export function Stat({ value, label, hint }: { value: ReactNode; label: string; hint?: string }) {
+  return (
+    <div className="min-w-0 rounded-2xl bg-porcelain/[0.04] px-4 py-3.5 ring-1 ring-porcelain/[0.05] ring-inset">
+      <p className="figures truncate text-[1.45rem] leading-tight font-extrabold tracking-[-0.03em]">{value}</p>
+      <p className="mt-0.5 truncate text-xs font-semibold text-porcelain/55">{label}</p>
+      {hint && <p className="mt-1 text-[11px] text-porcelain/40">{hint}</p>}
+    </div>
+  );
+}
+
+/** A labelled read-only row with an optional note on the right. */
+export function InfoRow({ label, value, note }: { label: string; value: ReactNode; note?: ReactNode }) {
+  return (
+    <div className="grid gap-1 border-b border-porcelain/[0.07] py-3.5 last:border-0 sm:grid-cols-[11rem_1fr] sm:items-center sm:gap-4">
+      <dt className="text-sm font-semibold text-porcelain/50">{label}</dt>
+      <dd className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="min-w-0 font-semibold break-words">{value}</span>
+        {note}
+      </dd>
+    </div>
+  );
+}

@@ -32,9 +32,9 @@ from ..screening import forget_details, screen, screening_out
 
 router = APIRouter()
 
-DIGILOCKER_KINDS = ("driving_licence", "vehicle_rc", "insurance")
+DIGILOCKER_KINDS = ("aadhaar", "driving_licence", "vehicle_rc", "insurance")
 # DigiLocker document type codes for the issued documents we accept
-DOCTYPES = {"DRVLC": "driving_licence", "RVCER": "vehicle_rc", "INSPL": "insurance", "MIPOL": "insurance"}
+DOCTYPES = {"ADHAR": "aadhaar", "DRVLC": "driving_licence", "RVCER": "vehicle_rc", "INSPL": "insurance", "MIPOL": "insurance"}
 MAX_UPLOAD = 4 * 1024 * 1024  # Vercel functions accept request bodies up to 4.5 MB
 TYPES = {"application/pdf": ".pdf", "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
 
@@ -127,6 +127,7 @@ async def digilocker_callback(body: CallbackIn, user: User = Depends(current_use
     if s.digilocker_mode == "sandbox":
         rnd = random.Random(user.id)
         samples = {
+            "aadhaar": (f"{rnd.randint(2000, 9999)}{rnd.randint(1000, 9999)}{rnd.randint(1000, 9999)}", "UIDAI", None),
             "driving_licence": (f"AP{rnd.randint(10, 40)}{date.today().year - rnd.randint(1, 4)}{rnd.randint(1000000, 9999999)}", "Transport Department, Andhra Pradesh", date.today().replace(year=date.today().year + 15)),
             "vehicle_rc": (f"AP{rnd.randint(10, 40)}{rnd.choice('ABCDEFGH')}{rnd.choice('ABCDEFGH')}{rnd.randint(1000, 9999)}", "Transport Department, Andhra Pradesh", date.today().replace(year=date.today().year + 12)),
             "insurance": (f"POL{rnd.randint(10**8, 10**9 - 1)}", "Sample General Insurance", date.today() + timedelta(days=rnd.randint(90, 360))),
@@ -174,7 +175,7 @@ async def digilocker_callback(body: CallbackIn, user: User = Depends(current_use
             )
     if not added:
         await db.commit()
-        raise HTTPException(404, "No driving licence or RC was found in that DigiLocker account.")
+        raise HTTPException(404, "No Aadhaar, driving licence or RC was found in that DigiLocker account.")
     await notify(db, user.id, "verified", "Documents verified with DigiLocker", ", ".join(KINDS[d.kind] for d in added), "/app/verify")
     await db.commit()
     await db.refresh(user)
@@ -195,6 +196,10 @@ async def upload(
 ):
     if kind not in KINDS:
         raise HTTPException(400, "Unknown document type.")
+    if kind == "aadhaar":
+        number = "".join(ch for ch in number if ch.isdigit())[-4:]  # only ever the last four digits
+        if len(number) != 4:
+            raise HTTPException(400, "Type the last 4 digits of your Aadhaar.")
     ext = TYPES.get(file.content_type or "")
     if not ext:
         raise HTTPException(400, "Upload a PDF, JPG, PNG or WebP.")
@@ -209,12 +214,12 @@ async def upload(
     await db.flush()
     # Claude takes a first look (if switched on); the admin still decides.
     check = await screen(db, doc, user, typed_last4=_last4(number), oidc_token=request.headers.get("x-vercel-oidc-token"))
-    body = f"{KINDS[kind]} from {user.name or user.email}"
+    body = f"{KINDS[kind]} from {user.name or user.email or user.phone}"
     if check and check.status == "done" and check.verdict in VERDICT_NOTE:
         body += f" · {VERDICT_NOTE[check.verdict]}"
     admins = (await db.scalars(select(User.id).where(User.is_admin.is_(True)))).all()
     for a in admins:
-        await notify(db, a, "review", "A document needs review", body, "/app/admin")
+        await notify(db, a, "review", "A document needs review", body, "/admin/documents")
     await db.commit()
     await db.refresh(user)
     return {"document": document_out(doc), "user": user_private(user)}
@@ -270,6 +275,10 @@ async def review(doc_id: str, body: ReviewIn, admin: User = Depends(admin_user),
         raise HTTPException(404, "Document not found.")
     doc.status, doc.review_note, doc.reviewed_at = body.status, body.note.strip(), datetime.now(timezone.utc)
     forget_details(doc)
+    if doc.kind == "aadhaar" and body.status == "verified" and doc.file_path:
+        # Once checked, the Aadhaar image itself isn't kept: only "verified" and the last four digits.
+        await storage.remove(doc.file_path)
+        doc.file_path = ""
     title = f"{KINDS[doc.kind]} verified" if body.status == "verified" else f"{KINDS[doc.kind]} needs another look"
     await notify(db, doc.user_id, "review", title, body.note.strip(), "/app/verify")
     await db.commit()

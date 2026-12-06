@@ -90,6 +90,25 @@ async def put(key: str, data: bytes, content_type: str) -> str:
     return f"sb:{key}"
 
 
+async def remove(ref: str) -> None:
+    """Delete a stored file. Best effort: a file that is already gone is fine."""
+    try:
+        if ref.startswith("db:"):
+            async with SessionLocal() as db:
+                f = await db.get(StoredFile, ref[3:])
+                if f:
+                    await db.delete(f)
+                    await db.commit()
+        elif ref.startswith("sb:"):
+            if _remote():
+                async with httpx.AsyncClient(timeout=30) as client:
+                    await client.delete(f"{get_settings().supabase_url}/storage/v1/object/{BUCKET}/{ref[3:]}", headers=_headers())
+        elif ref:
+            Path(ref).unlink(missing_ok=True)
+    except (httpx.HTTPError, OSError):
+        log.exception("Could not delete a stored file")
+
+
 async def get(ref: str) -> tuple[bytes, str]:
     if ref.startswith("db:"):
         async with SessionLocal() as db:

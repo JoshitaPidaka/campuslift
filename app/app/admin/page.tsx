@@ -1,8 +1,6 @@
-import type { Metadata } from "next";
-import { AdminScreen } from "@/components/app/admin";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Admin" };
-
-export default function AdminPage() {
-  return <AdminScreen />;
+// The review queue moved into the admin console.
+export default function OldAdminPage() {
+  redirect("/admin/documents");
 }

@@ -39,7 +39,7 @@ const lineGeo = (coords: [number, number][]) => ({
 });
 
 /**
- * Live route demo on the real Tadepalli to VIT-AP map.
+ * Live route demo on the real Tadepalli to campus map.
  * Three OSRM roads draw in; the rider picks one; milestone stops drop onto it;
  * the passenger taps a stone and gets a ticket. Autoplays once, and any tap takes over.
  */
@@ -148,7 +148,7 @@ export function RouteDemo({ className }: { className?: string }) {
           new ml.Marker({ element: el, anchor, offset: [anchor === "left" ? 10 : -10, 0] }).setLngLat(lngLat).addTo(map!);
         };
         end(origin.label, [origin.lng, origin.lat], "left");
-        end("VIT-AP", [destination.lng, destination.lat], "right");
+        end("Campus", [destination.lng, destination.lat], "right");
 
         map!.fitBounds(bounds, { padding: padding(), duration: 0 });
         setReady(true);
@@ -368,7 +368,7 @@ export function RouteDemo({ className }: { className?: string }) {
         <div
           ref={mapEl}
           role="region"
-          aria-label="Map of three roads from Tadepalli to VIT-AP University"
+          aria-label="Map of three roads from Tadepalli to the university campus"
           className="size-full"
         />
       </div>

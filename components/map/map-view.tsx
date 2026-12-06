@@ -1,11 +1,12 @@
 "use client";
 
 import type { GeoJSONSource, Map as MLMap, Marker } from "maplibre-gl";
+import { useTheme } from "next-themes";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import type { LngLat } from "@/lib/client/types";
 
-const STYLE_URL = "https://tiles.openfreemap.org/styles/dark";
+const STYLE_URL = { dark: "https://tiles.openfreemap.org/styles/dark", light: "https://tiles.openfreemap.org/styles/positron" };
 const CENTER: LngLat = [80.53, 16.47]; // between Vijayawada, Mangalagiri and the campus
 
 export type MarkerKind = "origin" | "destination" | "pin" | "pin-active" | "pin-off" | "live" | "me" | "request";
@@ -38,8 +39,35 @@ interface Props {
   cursor?: "crosshair" | "default";
 }
 
-/** Recolour the neutral dark basemap into the CampusLift navy. */
-const TINT: Record<string, Record<string, string>> = {
+type Tone = "dark" | "light";
+
+/** Recolour the neutral basemaps into the CampusLift palette: navy at night, warm paper by day. */
+const TINT_LIGHT: Record<string, Record<string, string>> = {
+  background: { "background-color": "#f3eee6" },
+  water: { "fill-color": "#c9d6e4" },
+  waterway: { "line-color": "#c9d6e4" },
+  landuse_residential: { "fill-color": "#eee8de" },
+  landcover_wood: { "fill-color": "#e2e7d6" },
+  landuse_park: { "fill-color": "#e2e7d6" },
+  park: { "fill-color": "#e2e7d6" },
+  building: { "fill-color": "#e7e0d5", "fill-outline-color": "#dcd3c6" },
+  highway_path: { "line-color": "#ffffff" },
+  highway_minor: { "line-color": "#ffffff" },
+  highway_major_casing: { "line-color": "#ddd2c3" },
+  highway_major_inner: { "line-color": "#ffffff" },
+  highway_major_subtle: { "line-color": "#fbf8f3" },
+  highway_motorway_casing: { "line-color": "#d6c7b3" },
+  highway_motorway_inner: { "line-color": "#fdf5e8" },
+  highway_motorway_subtle: { "line-color": "#f4ede2" },
+  railway: { "line-color": "#d9d0c3" },
+  railway_minor: { "line-color": "#d9d0c3" },
+  railway_transit: { "line-color": "#d9d0c3" },
+  boundary_state: { "line-color": "#d6ccbf" },
+};
+const LABEL = { dark: { road: "#6f7894", place: "#8d96ad", halo: "#131a2c" }, light: { road: "#8a8490", place: "#5f5a66", halo: "#f6f2ec" } };
+const ROUTE = { dark: { casing: "#0b1020", active: "#b48fa8", other: "#7389ab" }, light: { casing: "#ffffff", active: "#86577a", other: "#48618a" } };
+
+const TINT_DARK: Record<string, Record<string, string>> = {
   background: { "background-color": "#131a2c" },
   water: { "fill-color": "#0c1221" },
   waterway: { "line-color": "#0c1221" },
@@ -61,14 +89,15 @@ const TINT: Record<string, Record<string, string>> = {
   boundary_state: { "line-color": "#2a3453" },
 };
 
-function tint(map: MLMap) {
+function tint(map: MLMap, tone: Tone) {
+  const table = tone === "light" ? TINT_LIGHT : TINT_DARK;
   for (const layer of map.getStyle().layers ?? []) {
-    const paint = TINT[layer.id];
+    const paint = table[layer.id];
     if (paint) for (const [k, v] of Object.entries(paint)) map.setPaintProperty(layer.id, k as "fill-color", v);
     if (layer.type === "symbol") {
       try {
-        map.setPaintProperty(layer.id, "text-color", layer.id.startsWith("highway") ? "#6f7894" : "#8d96ad");
-        map.setPaintProperty(layer.id, "text-halo-color", "#131a2c");
+        map.setPaintProperty(layer.id, "text-color", layer.id.startsWith("highway") ? LABEL[tone].road : LABEL[tone].place);
+        map.setPaintProperty(layer.id, "text-halo-color", LABEL[tone].halo);
       } catch {
         /* layer without text */
       }
@@ -108,7 +137,15 @@ const fc = (routes: MapRoute[]) => ({
   })),
 });
 
-export function MapView({
+/** The map follows the theme; switching theme draws a fresh map in the other palette. */
+export function MapView(props: Props) {
+  const { resolvedTheme } = useTheme();
+  const tone: Tone = resolvedTheme === "light" ? "light" : "dark";
+  return <MapCanvas key={tone} tone={tone} {...props} />;
+}
+
+function MapCanvas({
+  tone,
   routes = [],
   markers = [],
   fitKey,
@@ -118,7 +155,7 @@ export function MapView({
   className,
   padding = 56,
   cursor = "default",
-}: Props) {
+}: Props & { tone: Tone }) {
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const markerRefs = useRef(new Map<string, { marker: Marker; el: HTMLElement; anim?: number }>());
@@ -141,7 +178,7 @@ export function MapView({
       ml.setWorkerUrl(new URL("/vendor/maplibre-gl-worker.mjs", window.location.origin).href);
       map = new ml.Map({
         container: el.current,
-        style: STYLE_URL,
+        style: STYLE_URL[tone],
         center: CENTER,
         zoom: 10.6,
         attributionControl: { compact: true },
@@ -158,7 +195,7 @@ export function MapView({
       });
       map.on("load", () => {
         if (!map) return;
-        tint(map);
+        tint(map, tone);
         map.addSource("routes", { type: "geojson", data: fc([]), lineMetrics: true });
         map.addLayer({
           id: "route-casing",
@@ -166,7 +203,7 @@ export function MapView({
           source: "routes",
           layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "active"] },
           paint: {
-            "line-color": "#0b1020",
+            "line-color": ROUTE[tone].casing,
             "line-width": ["case", ["==", ["get", "active"], 1], 10, 7],
             "line-opacity": ["case", ["==", ["get", "active"], 1], 0.9, 0.6],
           },
@@ -177,7 +214,7 @@ export function MapView({
           source: "routes",
           layout: { "line-cap": "round", "line-join": "round", "line-sort-key": ["get", "active"] },
           paint: {
-            "line-color": ["case", ["==", ["get", "active"], 1], "#b48fa8", "#7389ab"],
+            "line-color": ["case", ["==", ["get", "active"], 1], ROUTE[tone].active, ROUTE[tone].other],
             "line-width": ["case", ["==", ["get", "active"], 1], 5.5, 4],
             "line-opacity": ["case", ["==", ["get", "active"], 1], 1, 0.55],
           },
@@ -214,7 +251,7 @@ export function MapView({
       map?.remove();
       mapRef.current = null;
     };
-  }, []);
+  }, [tone]);
 
   useEffect(() => {
     const map = mapRef.current;

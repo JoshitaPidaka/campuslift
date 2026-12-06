@@ -61,7 +61,7 @@ function DayCard({ summary, name, compact }: { summary: Summary | null; name: st
           <>
             {line.status !== "none" && line.status !== "driving" && <StatusPill status={line.status} />}
             {line.status === "driving" && (
-              <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-smoky/20 px-3 text-xs font-bold text-[#b9c6dc]">
+              <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-smoky/20 px-3 text-xs font-bold text-info">
                 <CalendarClock className="size-3.5" aria-hidden /> Ride published
               </span>
             )}
@@ -98,7 +98,7 @@ function WaitingRequest({ b, onDone }: { b: Booking; onDone: () => void }) {
       <div className="min-w-0 flex-1">
         <p className="font-semibold">
           {b.rider.name}{" "}
-          {b.rider.student_verified && <BadgeCheck className="inline size-4 text-[#9cc5a9]" aria-label="Student verified" />}
+          {b.rider.id_verified && <BadgeCheck className="inline size-4 text-ok" aria-label="Aadhaar verified" />}
         </p>
         <p className="text-sm text-porcelain/60">
           {b.pickup_label} · {clock(b.pickup_time)} {relDay(b.ride_date).toLowerCase()} · ₹{b.fare}
@@ -156,7 +156,7 @@ export function HomeScreen() {
       title: "Offer a ride",
       body: driverReady
         ? "Publish your route, choose pickup pins, and share the fuel cost for one seat."
-        : "Verify your licence and RC first, then add your bike.",
+        : "Verify your Aadhaar, licence and RC first, then add your bike.",
       image: "/media/stills/phone-routes.webp",
       plate: "bg-mauve",
     },
@@ -215,7 +215,7 @@ export function HomeScreen() {
           <span className="flex-1">
             <span className="block font-semibold">Verify your documents</span>
             <span className="block text-sm text-porcelain/60">
-              Drivers verify their licence and RC before offering rides. Riders can add a college ID for the verified badge.
+              Verify your Aadhaar for the verified badge. To offer rides, add your driving licence and RC as well.
             </span>
           </span>
           <ArrowRight className="size-5 text-porcelain/50 transition-transform group-hover:translate-x-1" aria-hidden />

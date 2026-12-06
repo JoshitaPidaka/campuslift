@@ -120,9 +120,33 @@ Each document is checked at most 5 times a day and 200 checks a day in total
 (`CL_SCREENING_RUNS_PER_DOCUMENT`, `CL_SCREENING_RUNS_PER_DAY`); **Run again** in the admin page
 ignores the limits. Set `CL_SCREENING=off` to stop it.
 
+### The admin console: `/admin`
+
+Anyone whose email is in `CL_ADMIN_EMAILS` gets an **Admin console** link in their avatar menu, or can
+open `yoursite/admin` directly. Everyone else sees "Admins only". It has five pages:
+
+- **Overview**: members, verified drivers and riders, open rides, bookings, documents waiting, open reports.
+- **Documents**: the review queue (AI notes, the official-record check, Send back / Mark verified).
+- **Reports**: what members send from the Safety centre. Change the status and write a reply; the
+  member gets a notification with it.
+- **Pickup zones**: tap the map to add a place, mark it Approved or Avoid. Approved zones are tagged on
+  nearby pickup pins and listed in the Safety centre.
+- **Members**: the newest 100, or search by name, email or mobile.
+
+Money never passes through CampusLift: riders and drivers settle the cost share in cash or UPI, so
+there is nothing to reconcile.
+
+### Checking Aadhaar
+
+Members upload the **masked** Aadhaar (only the last 4 digits printed) and type those 4 digits; the
+API never stores more than the last 4, even if the AI reads a full number. On the Documents page, scan
+the QR code on the file with UIDAI's Aadhaar QR Scanner app (or mAadhaar): the QR is signed by UIDAI and
+shows the real name, photo, date of birth and gender. **Mark verified** stays off until you tick that you
+did. The Aadhaar file is deleted as soon as you mark it verified.
+
 ### Checking licences and RCs on Parivahan
 
-The admin page has a **Check on Parivahan** box for each driving licence and RC. It links to the
+The Documents page has a **Check on Parivahan** box for each driving licence and RC. It links to the
 government's lookup and gives you the number (and, for licences, the date of birth) the AI read, with
 copy buttons. **Mark verified** stays off until you tick "I looked this up on Parivahan and it
 matches". If the AI check is off or couldn't read the document, type the details from the file.
@@ -164,13 +188,18 @@ Nothing else changes: the API stays behind the website's `/api`.
 ## 5. Check it
 
 1. Open the site → **Log in** with your email. The 6-digit code arrives by email.
-2. Your email is in `CL_ADMIN_EMAILS`, so `/app/admin` opens.
-3. Offer a ride: upload a licence and RC, approve them in `/app/admin`, then publish.
+2. Your email is in `CL_ADMIN_EMAILS`, so `/admin` opens.
+3. Offer a ride: upload your Aadhaar, licence and RC, approve them in `/admin/documents`, then publish.
 4. From a second account, find that ride and book it.
 
 ## Later
 
 - **DigiLocker**: once your API Setu partner account is approved, set `CL_DIGILOCKER_MODE=live`, `CL_DIGILOCKER_CLIENT_ID`, `CL_DIGILOCKER_CLIENT_SECRET` and `CL_DIGILOCKER_REDIRECT_URI=https://yourname.com/verify/digilocker/callback` on the API project.
-- **College emails only**: `CL_ALLOWED_EMAIL_DOMAIN=vitapstudent.ac.in` on the API project.
+- **Log in with a mobile number**: the Email / Mobile switch on the login page appears only once phone
+  sign-in works. In Supabase → Authentication → Sign In / Providers, turn on **Phone** and connect an SMS
+  provider (Twilio, MessageBird, Vonage or Textlocal). SMS is paid, and Indian numbers need a DLT-registered
+  sender ID and template. The switch turns on by itself within about 5 minutes of Supabase reporting
+  Phone as enabled; nothing to set on Vercel.
+- **College emails only**: `CL_ALLOWED_EMAIL_DOMAIN=yourcollege.ac.in` on the API project.
 - **A long-running server instead** (instant WebSocket updates): `render.yaml` deploys the API to Render; then set `API_URL` to it and remove `NEXT_PUBLIC_LIVE`.
 - **Policies**: have a lawyer review the pages under `/legal` for your registered business.

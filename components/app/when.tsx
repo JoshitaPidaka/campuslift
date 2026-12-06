@@ -53,7 +53,7 @@ export function TimeInput({ value, onChange, id, label }: { value: string; onCha
       value={value}
       step={300}
       onChange={(e) => onChange(e.target.value)}
-      className="h-12 w-full rounded-xl border border-porcelain/10 bg-navy-2 px-4 text-[16px] font-semibold text-porcelain tabular-nums outline-none [color-scheme:dark] focus:border-smoky focus:shadow-[0_0_0_3px_rgb(115_137_171/0.25)]"
+      className="h-12 w-full rounded-xl border border-porcelain/10 bg-navy-2 px-4 text-[16px] font-semibold text-porcelain tabular-nums outline-none [color-scheme:dark] focus:border-smoky focus:shadow-[0_0_0_3px_color-mix(in_oklab,var(--color-smoky)_25%,transparent)]"
     />
   );
 }

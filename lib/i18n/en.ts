@@ -6,7 +6,7 @@
 export const en = {
   brand: {
     name: "CampusLift",
-    tagline: "Shared bike rides for VIT-AP students, booked like a ticket.",
+    tagline: "Shared bike rides for students, booked like a ticket.",
   },
   nav: {
     howItWorks: "How it works",
@@ -20,14 +20,14 @@ export const en = {
     menu: "Menu",
   },
   nameboard: {
-    te: "వి.ఐ.టి - ఏపీ",
-    hi: "वी.आई.टी - एपी",
-    en: "VIT-AP",
+    te: "క్యాంపస్",
+    hi: "कैंपस",
+    en: "Campus",
     sub: "Amaravati",
   },
   hero: {
     headline: "Catch a seat on a ride already going to campus.",
-    sub: "Verified VIT-AP students share the trips they already make. Pick a pin on their road, see the time and fare, book the seat.",
+    sub: "Verified students share the trips they already make. Pick a pin on their road, see the time and estimated cost, request the seat.",
     from: "From",
     to: "To",
     find: "Find a seat",
@@ -37,7 +37,7 @@ export const en = {
   film: {
     shot1: "Waiting for a ride to campus?",
     shot2: "Someone is already going your way.",
-    tagline: "Shared bike rides for VIT-AP students.",
+    tagline: "Shared bike rides for students.",
     scroll: "Scroll",
     skip: "Skip film",
     label:
@@ -62,7 +62,7 @@ export const en = {
   },
   roads: {
     heading: "The rider picks a road.",
-    sub: "Three ways from Tadepalli to VIT-AP. Each gets its own colour on the map and its own stops.",
+    sub: "Three ways from Tadepalli to campus. Each gets its own colour on the map and its own stops.",
     pickLabel: "Pick",
     phoneAlt: "A rider's hand holding a phone above a motorcycle tank, the map showing yellow, blue and green routes.",
     alts: {
@@ -78,7 +78,7 @@ export const en = {
     caption: "Every ride carries a spare helmet. No helmet, no ride.",
   },
   demo: {
-    label: "Sample trip, Tadepalli to VIT-AP. Rider and times are illustrative.",
+    label: "Sample trip, Tadepalli to campus. Rider and times are illustrative.",
     stepRoute: "The rider picks a road",
     stepRouteHint: "Tap a road on the map or in this list.",
     fastest: "Fastest",
@@ -89,9 +89,9 @@ export const en = {
     leaves: "Leaves Tadepalli",
     pickup: "Pickup",
     fare: "Fare",
-    arrive: "At VIT-AP",
+    arrive: "At campus",
     rider: "Sample rider",
-    verified: "Verified student",
+    verified: "Verified driver",
     helmet: "Spare helmet",
     book: "Book this seat",
     back: "Other stops",
@@ -102,7 +102,7 @@ export const en = {
   },
   lifecycle: ["Booked", "Rider on the way", "At your pin", "OTP matched", "Riding", "Arrived"],
   board: {
-    heading: "Departures to VIT-AP",
+    heading: "Departures to campus",
     sample: "Sample board. Live rides appear after you log in.",
     cols: { time: "Time", from: "From", via: "Via", seat: "Seat", fare: "Fare" },
     open: "1 seat",
@@ -114,18 +114,18 @@ export const en = {
     steps: [
       { title: "Search your road", body: "From and to. You see only trips that pass you." },
       { title: "Tap a pin", body: "Rider, pickup time and fare, before you commit." },
-      { title: "Show your OTP", body: "Codes match, helmet on, ride. Pay by UPI or cash." },
+      { title: "Show your code", body: "Codes match, helmets on, ride. Settle the cost share directly, cash or UPI." },
     ],
   },
   safety: {
     plate: { te: "సూచన", hi: "सूचना", en: "Notice" },
     heading: "Before every ride",
     items: [
-      { title: "Students only, checked by a person", body: "Licence, RC, insurance, PUC, college ID and a live selfie, approved by our team." },
-      { title: "Two-way OTP and a helmet check", body: "The ride starts only when both codes match and the spare helmet is on." },
+      { title: "Verified members, checked by a person", body: "Aadhaar for everyone. Drivers add their driving licence and vehicle RC, approved by our team." },
+      { title: "Pickup code and a helmet check", body: "The ride starts only when the code matches and both of you have helmets on." },
       { title: "Live location, then it stops", body: "Shared from 10 minutes before pickup. Switched off automatically at drop." },
       { title: "SOS and trip sharing", body: "One tap alerts your contacts and our team. Send a live link to someone you trust." },
-      { title: "Numbers stay private", body: "Chat opens after booking. No phone numbers exchanged." },
+      { title: "Numbers stay private", body: "Phone numbers are shared only once a ride is confirmed." },
       { title: "Women-only matching", body: "Women passengers can choose to ride only with women riders." },
     ],
     link: "Read the safety rules",
@@ -134,11 +134,11 @@ export const en = {
     heading: "Your pillion seat pays for the petrol.",
     sub: "Post the trip you already make. Plant up to six stops. Passengers pay a fixed share.",
     chartTitle: "A sample week, Tadepalli to campus and back",
-    chartNote: "Illustrative figures, not real earnings.",
+    chartNote: "Illustrative figures, not real earnings. A cost share, not income.",
     recovered: "Shared fares",
     fuel: "Fuel",
     tableTitle: "Fare guide",
-    tableNote: "Fares are cost-sharing within an admin-set range of ₹10 to ₹50.",
+    tableNote: "Estimates only, within ₹10 to ₹50. Drivers and riders agree the final amount and settle it directly; CampusLift never handles money.",
     bands: [
       { dist: "Up to 3 km", fare: "₹10 to ₹15" },
       { dist: "3 to 7 km", fare: "₹15 to ₹25" },
@@ -174,7 +174,7 @@ export const en = {
       grievance: "Grievance officer",
       help: "Help centre",
     },
-    campus: "Made for students at VIT-AP University, Amaravati",
+    campus: "Made for students around Amaravati, Vijayawada and Guntur",
     rights: "© 2026 CampusLift",
   },
   status: {
@@ -184,7 +184,7 @@ export const en = {
     sos: "SOS",
   },
   legal: {
-    platformOnly: "CampusLift is a technology platform that connects students. It does not provide transport.",
+    platformOnly: "CampusLift is a technology platform that connects people for shared rides. It does not provide transport and does not handle payments.",
   },
 } as const;
 

@@ -1,23 +1,22 @@
 "use client";
 
-import { Check, CircleHelp, Copy, ExternalLink, Landmark, RefreshCw, Sparkles, X } from "lucide-react";
+import { Check, CircleHelp, Copy, ExternalLink, Landmark, QrCode, RefreshCw, Sparkles, X } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { api, apiUrl, getToken, type ApiError } from "@/lib/client/api";
-import { useSession } from "@/lib/client/session";
 import type { Doc, Screening } from "@/lib/client/types";
 import { cn } from "@/lib/utils";
-import { Empty, PageTitle, Panel, Skeleton, Spinner, TextInput, listMotion } from "./kit";
+import { Empty, Panel, Skeleton, Spinner, TextInput, listMotion } from "./kit";
 
 type Queued = Doc & {
   user: { id: string; name: string; email: string; phone: string; plate: string };
   screening: Screening | null;
 };
-type Stats = { people: number; open_trips: number; bookings: number; completed: number; pending_documents: number };
 
-const LABEL: Record<string, string> = {
+export const LABEL: Record<string, string> = {
+  aadhaar: "Aadhaar",
   driving_licence: "Driving licence",
   vehicle_rc: "Vehicle RC",
   insurance: "Bike insurance",
@@ -25,9 +24,9 @@ const LABEL: Record<string, string> = {
 };
 
 const VERDICT = {
-  looks_good: { label: "Looks good", tone: "text-[#9cc5a9] border-[#9cc5a9]/40" },
-  needs_attention: { label: "Needs a closer look", tone: "text-[#e3c28f] border-[#e3c28f]/40" },
-  reject_suggested: { label: "Likely a problem", tone: "text-[#e6a5a0] border-[#e6a5a0]/40" },
+  looks_good: { label: "Looks good", tone: "text-ok border-ok/40" },
+  needs_attention: { label: "Needs a closer look", tone: "text-warn border-warn/40" },
+  reject_suggested: { label: "Likely a problem", tone: "text-bad border-bad/40" },
 } as const;
 
 const FIELDS: [keyof Screening["extracted"], string][] = [
@@ -41,8 +40,18 @@ const FIELDS: [keyof Screening["extracted"], string][] = [
   ["vehicle", "Vehicle"],
 ];
 
-// Parivahan is the government's own record. The admin looks the document up there by hand.
-const PARIVAHAN: Record<string, { href: string; link: string; steps: string; gate: boolean }> = {
+// Each required document has an official record the admin checks by hand before marking it verified:
+// Parivahan for licences and RCs, the signed QR code on the Aadhaar itself for Aadhaar.
+const PARIVAHAN: Record<string, { title?: string; href: string; link: string; steps: string; gate: boolean; confirm?: string }> = {
+  aadhaar: {
+    title: "Check the Aadhaar QR code",
+    href: "https://uidai.gov.in/",
+    link: "UIDAI",
+    steps:
+      "Open the file and scan its QR code with UIDAI's Aadhaar QR Scanner app (the mAadhaar app can scan it too). The QR is signed by UIDAI, so the app shows the real name, photo, date of birth and gender. Compare them with the upload and the member's profile, and check the number ends in the 4 digits below. The file is deleted once you mark it verified.",
+    gate: true,
+    confirm: "I scanned the QR code and the details match the upload and the profile",
+  },
   driving_licence: {
     href: "https://parivahan.gov.in/rcdlstatus/?pur_cd=101",
     link: "Open licence status on Parivahan",
@@ -130,7 +139,8 @@ function ParivahanCheck({
     <div className="grid gap-3 rounded-xl border border-porcelain/10 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-2 text-sm font-semibold text-porcelain/80">
-          <Landmark className="size-4 text-mauve" aria-hidden /> Check on Parivahan
+          {d.kind === "aadhaar" ? <QrCode className="size-4 text-mauve" aria-hidden /> : <Landmark className="size-4 text-mauve" aria-hidden />}{" "}
+          {p.title ?? "Check on Parivahan"}
         </span>
         <Button size="sm" variant="outline" asChild>
           <a href={p.href} target="_blank" rel="noopener noreferrer">
@@ -140,7 +150,12 @@ function ParivahanCheck({
       </div>
       <p className="text-sm leading-relaxed text-porcelain/60">{p.steps}</p>
       <dl className="grid grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-2 sm:grid-cols-2">
-        {d.kind === "driving_licence" ? (
+        {d.kind === "aadhaar" ? (
+          <>
+            <CopyField label="Number ends" value={d.number_masked || x.number_last4 || ""} />
+            <CopyField label="Name on file" value={x.name || ""} />
+          </>
+        ) : d.kind === "driving_licence" ? (
           <>
             <CopyField label="Licence number" value={x.number ? dlForParivahan(x.number) : ""} />
             <CopyField label="Date of birth" value={x.date_of_birth ? dmy(x.date_of_birth) : ""} />
@@ -158,7 +173,7 @@ function ParivahanCheck({
             className="mt-0.5 size-4 shrink-0 accent-mauve"
           />
           <span className={confirmed ? "text-porcelain" : "text-porcelain/70"}>
-            I looked this up on Parivahan and it matches the upload
+            {p.confirm ?? "I looked this up on Parivahan and it matches the upload"}
           </span>
         </label>
       )}
@@ -229,11 +244,11 @@ function AiCheck({ s, busy, onRerun }: { s: Screening | null; busy: boolean; onR
           {s.checks.map((c, i) => (
             <li key={i} className="flex gap-2">
               {c.result === "pass" ? (
-                <Check className="mt-0.5 size-4 shrink-0 text-[#9cc5a9]" aria-label="Pass" />
+                <Check className="mt-0.5 size-4 shrink-0 text-ok" aria-label="Pass" />
               ) : c.result === "fail" ? (
-                <X className="mt-0.5 size-4 shrink-0 text-[#e6a5a0]" aria-label="Fail" />
+                <X className="mt-0.5 size-4 shrink-0 text-bad" aria-label="Fail" />
               ) : (
-                <CircleHelp className="mt-0.5 size-4 shrink-0 text-[#e3c28f]" aria-label="Unclear" />
+                <CircleHelp className="mt-0.5 size-4 shrink-0 text-warn" aria-label="Unclear" />
               )}
               <span className="min-w-0">
                 <span className={c.result === "pass" ? "text-porcelain/70" : "text-porcelain"}>{c.check}</span>
@@ -247,32 +262,29 @@ function AiCheck({ s, busy, onRerun }: { s: Screening | null; busy: boolean; onR
   );
 }
 
-export function AdminScreen() {
-  const { me } = useSession();
+/** The review queue. Lives inside the admin console, which already checks the visitor is an admin. */
+export function DocumentQueue({ onChange }: { onChange?: (left: number) => void }) {
   const [queue, setQueue] = useState<Queued[] | null>(null);
-  const [stats, setStats] = useState<Stats | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [checked, setChecked] = useState<Record<string, boolean>>({});
 
-  const load = () => {
-    api<Queued[]>("/admin/documents").then(setQueue).catch(() => setQueue([]));
-    api<Stats>("/admin/stats").then(setStats).catch(() => {});
-  };
   useEffect(() => {
-    if (me?.is_admin) load();
-  }, [me?.is_admin]);
+    api<Queued[]>("/admin/documents").then(setQueue).catch(() => setQueue([]));
+  }, []);
 
-  if (!me?.is_admin) return <Empty title="Admins only" body="Ask a CampusLift admin to add your email to the admin list." />;
+  useEffect(() => {
+    if (queue) onChange?.(queue.length);
+  }, [queue, onChange]);
 
   // The AI's suggested message fills the note until the admin types their own
   const noteFor = (d: Queued) => notes[d.id] ?? (d.screening?.verdict !== "looks_good" ? (d.screening?.suggested_note ?? "") : "");
 
   async function review(d: Queued, status: "verified" | "rejected") {
     const note = status === "rejected" ? noteFor(d).trim() : (notes[d.id] ?? "").trim();
-    if (status === "rejected" && !note) return toast.error("Add a short note so the student knows what to fix.");
+    if (status === "rejected" && !note) return toast.error("Add a short note so the member knows what to fix.");
     if (status === "verified" && needsParivahan(d.kind) && !checked[d.id])
-      return toast.error("Look it up on Parivahan first, then tick the box.");
+      return toast.error(d.kind === "aadhaar" ? "Scan the QR code first, then tick the box." : "Look it up on Parivahan first, then tick the box.");
     setBusy(d.id);
     try {
       await api(`/admin/documents/${d.id}/review`, { body: { status, note } });
@@ -303,27 +315,7 @@ export function AdminScreen() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl">
-      <PageTitle eyebrow="Admin" title="Review documents">
-        An AI check reads each upload first and leaves notes. Then look licences and RCs up on Parivahan. You
-        decide.
-      </PageTitle>
-      <dl className="mb-10 grid grid-cols-2 gap-3 sm:grid-cols-5">
-        {(
-          [
-            ["People", stats?.people],
-            ["Open rides", stats?.open_trips],
-            ["Bookings", stats?.bookings],
-            ["Completed", stats?.completed],
-            ["To review", stats?.pending_documents],
-          ] as const
-        ).map(([k, v]) => (
-          <div key={k} className="rounded-2xl bg-navy-2/70 p-4">
-            <dt className="text-xs font-semibold text-porcelain/50">{k}</dt>
-            <dd className="mt-1 text-2xl font-extrabold tabular-nums">{v ?? "–"}</dd>
-          </div>
-        ))}
-      </dl>
+    <div>
       {!queue ? (
         <Skeleton className="h-40" />
       ) : !queue.length ? (
@@ -332,12 +324,12 @@ export function AdminScreen() {
         <motion.ul variants={listMotion.container} initial="hidden" animate="show" className="grid gap-4">
           {queue.map((d) => (
             <motion.li key={d.id} variants={listMotion.item}>
-              <Panel className="grid gap-4">
+              <Panel className="grid gap-4 border-porcelain/[0.08] bg-navy-2/55">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="font-bold">{LABEL[d.kind] ?? d.kind}</p>
                     <p className="text-sm break-words text-porcelain/60">
-                      {d.user.name || "No name yet"} · {d.user.email}
+                      {d.user.name || "No name yet"} · {d.user.email || (d.user.phone ? `+91 ${d.user.phone}` : "")}
                       {d.number_masked ? ` · typed ${d.number_masked}` : ""}
                       {(d.kind === "vehicle_rc" || d.kind === "insurance") && ` · plate on profile ${d.user.plate || "not added"}`}
                     </p>
@@ -353,7 +345,7 @@ export function AdminScreen() {
                   onConfirm={(v) => setChecked((c) => ({ ...c, [d.id]: v }))}
                 />
                 <TextInput
-                  placeholder="Note to the student (needed when sending back)"
+                  placeholder="Note to the member (needed when sending back)"
                   value={noteFor(d)}
                   onChange={(e) => setNotes({ ...notes, [d.id]: e.target.value })}
                 />

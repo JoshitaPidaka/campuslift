@@ -2,6 +2,7 @@
 
 import asyncio
 import secrets
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -14,7 +15,7 @@ from ..config import get_settings
 from ..db import SessionLocal, get_db
 from ..models import Booking, RideRequest, Trip, User
 from ..realtime import clear_location, get_location, hub, notify, save_location
-from ..schemas import RIDER_DOCS, BookingIn, OtpIn, RatingIn, booking_out, doc_status, user_public
+from ..schemas import RATING_TAGS, RIDER_DOCS, BookingIn, OtpIn, RatingIn, booking_out, doc_status, user_public
 
 router = APIRouter()
 
@@ -37,7 +38,7 @@ async def request_seat(body: BookingIn, user: User = Depends(current_user), db: 
     if not (user.name and user.terms_accepted_at):
         raise HTTPException(403, "Finish your profile first.")
     if get_settings().require_rider_verification and doc_status(user, RIDER_DOCS) != "verified":
-        raise HTTPException(403, "Verify your college ID before booking.")
+        raise HTTPException(403, "Verify your Aadhaar before booking.")
     if not body.accept_terms:
         raise HTTPException(400, "Accept the rider terms to request a seat.")
     trip = await db.get(Trip, body.trip_id)
@@ -108,6 +109,7 @@ async def _confirm(db: AsyncSession, b: Booking) -> None:
     if await seats_left(db, b.trip, b.ride_date) <= 0:
         raise HTTPException(409, "The seat is already given to someone else.")
     b.status = "confirmed"
+    b.responded_at = b.responded_at or datetime.now(timezone.utc)
     b.otp = f"{secrets.randbelow(10_000):04d}"
     # One seat: any other requests for the same day are declined.
     others = (
@@ -141,6 +143,7 @@ async def decline(booking_id: str, user: User = Depends(current_user), db: Async
     if b.trip.driver_id != user.id or b.status != "requested":
         raise HTTPException(400, "Only a waiting request can be declined.")
     b.status = "declined"
+    b.responded_at = datetime.now(timezone.utc)
     await notify(db, b.rider_id, "declined", "Your request was declined", "Search again, there may be another ride.", "/app/find")
     await db.commit()
     await _push(b)
@@ -153,6 +156,7 @@ async def cancel(booking_id: str, user: User = Depends(current_user), db: AsyncS
     if b.status not in ("requested", "confirmed"):
         raise HTTPException(400, "This ride can no longer be cancelled.")
     b.status = "cancelled"
+    b.cancelled_by = "rider" if user.id == b.rider_id else "driver"
     other = b.trip.driver_id if user.id == b.rider_id else b.rider_id
     await notify(db, other, "cancelled", f"{user_public(user)['first']} cancelled", f"{b.pickup_label}, {b.pickup_time:%H:%M} on {b.ride_date:%a %d %b}.", "/app/rides")
     await db.commit()
@@ -169,9 +173,12 @@ async def start(booking_id: str, body: OtpIn, user: User = Depends(current_user)
         raise HTTPException(403, "Your driver starts the ride with your code.")
     if b.status != "confirmed":
         raise HTTPException(400, "This ride is not waiting for pickup.")
+    if not body.helmet_checked:
+        raise HTTPException(400, "Both of you need helmets on before the ride starts.")
     if not secrets.compare_digest(body.otp, b.otp):
         raise HTTPException(400, "That code does not match. Ask the rider to read it again.")
     b.status = "riding"
+    b.started_at, b.helmet_checked = datetime.now(timezone.utc), True
     await notify(db, b.rider_id, "riding", "On the way", f"Heading to {b.trip.to_label}. Share your trip from the ride screen.", f"/app/rides/{b.id}")
     await db.commit()
     await _push(b)
@@ -201,6 +208,7 @@ async def rate(booking_id: str, body: RatingIn, user: User = Depends(current_use
     if b.rider_id != user.id or b.status != "completed":
         raise HTTPException(400, "Rate a ride after you check out.")
     b.rider_rating = body.rating
+    b.rating_tags = [t for t in dict.fromkeys(body.tags) if t in RATING_TAGS]
     await db.commit()
     return booking_out(b, user)
 

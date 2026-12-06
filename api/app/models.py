@@ -3,7 +3,7 @@
 import uuid
 from datetime import date, datetime, time, timezone
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Integer, LargeBinary, String, Text, Time, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Date, DateTime, Float, ForeignKey, Identity, Integer, LargeBinary, String, Text, Time, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .db import Base
@@ -21,16 +21,22 @@ class User(Base):
     __tablename__ = "users"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=uid)
-    email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
+    # People who sign in with a phone code have no email
+    email: Mapped[str | None] = mapped_column(String(320), unique=True, index=True, nullable=True)
     auth_subject: Mapped[str | None] = mapped_column(String(64), unique=True)  # Supabase user id
     name: Mapped[str] = mapped_column(String(80), default="")
-    phone: Mapped[str] = mapped_column(String(20), default="")
-    gender: Mapped[str] = mapped_column(String(20), default="")  # "woman" enables women-only matching
+    phone: Mapped[str] = mapped_column(String(20), default="", index=True)  # 10 digits
+    phone_verified: Mapped[bool] = mapped_column(Boolean, default=False)  # signed in with a code to it
+    date_of_birth: Mapped[date | None] = mapped_column(Date)
+    gender: Mapped[str] = mapped_column(String(20), default="")  # man | woman | other; "woman" enables women-only matching
     programme: Mapped[str] = mapped_column(String(80), default="")
     women_only: Mapped[bool] = mapped_column(Boolean, default=False)
     emergency_name: Mapped[str] = mapped_column(String(80), default="")
     emergency_phone: Mapped[str] = mapped_column(String(20), default="")
     terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    prefs: Mapped[dict] = mapped_column(JSON, default=dict)  # e.g. {"location_sharing": false}
+    # Sessions signed before this (without a session id) no longer work: "sign out other devices"
+    tokens_valid_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
@@ -39,8 +45,23 @@ class User(Base):
     documents: Mapped[list["Document"]] = relationship(back_populates="user", lazy="selectin")
 
 
+class AuthSession(Base):
+    """One signed-in device. Its id is in the session token, so it can be listed and signed out."""
+
+    __tablename__ = "auth_sessions"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=uid)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    user_agent: Mapped[str] = mapped_column(String(300), default="")
+    city: Mapped[str] = mapped_column(String(80), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class LoginCode(Base):
-    """Email codes for dev auth mode. In Supabase mode, Supabase sends and checks the codes."""
+    """Email or phone codes for dev auth mode ("email" holds "phone:<number>" for phone codes).
+    In Supabase mode, Supabase sends and checks the codes."""
 
     __tablename__ = "login_codes"
 
@@ -70,7 +91,7 @@ class Document(Base):
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=uid)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    kind: Mapped[str] = mapped_column(String(30))  # driving_licence | vehicle_rc | insurance | puc | college_id | selfie
+    kind: Mapped[str] = mapped_column(String(30))  # aadhaar | driving_licence | vehicle_rc | insurance | college_id
     source: Mapped[str] = mapped_column(String(20))  # digilocker | upload
     status: Mapped[str] = mapped_column(String(20), default="pending")  # pending | verified | rejected
     number_masked: Mapped[str] = mapped_column(String(40), default="")
@@ -87,7 +108,7 @@ class Document(Base):
 
 
 class DocumentScreening(Base):
-    """Claude's first look at an uploaded document. Advice for the admin, never a decision."""
+    """An AI model's first look at an uploaded document. Advice for the admin, never a decision."""
 
     __tablename__ = "document_screenings"
 
@@ -125,7 +146,9 @@ class Trip(Base):
     distance_km: Mapped[float] = mapped_column(Float)
     duration_min: Mapped[int] = mapped_column(Integer)
     seats: Mapped[int] = mapped_column(Integer, default=1)
-    fare: Mapped[int] = mapped_column(Integer)  # full-route fare in rupees
+    fare: Mapped[int] = mapped_column(Integer)  # full-route fare in rupees, paid to the driver directly
+    fare_negotiable: Mapped[bool] = mapped_column(Boolean, default=False)
+    features: Mapped[list[str]] = mapped_column(JSON, default=list)  # spare_helmet | quiet | bag_space
     note: Mapped[str] = mapped_column(String(280), default="")
     women_only: Mapped[bool] = mapped_column(Boolean, default=False)
     status: Mapped[str] = mapped_column(String(20), default="open")  # open | cancelled
@@ -170,7 +193,12 @@ class Booking(Base):
     pickup_time: Mapped[time] = mapped_column(Time)
     otp: Mapped[str] = mapped_column(String(4), default="")
     message: Mapped[str] = mapped_column(String(280), default="")
-    rider_rating: Mapped[int | None] = mapped_column(Integer)
+    rider_rating: Mapped[int | None] = mapped_column(Integer)  # the rider's rating of the ride
+    rating_tags: Mapped[list[str]] = mapped_column(JSON, default=list)
+    responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # driver accepted or declined
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    helmet_checked: Mapped[bool] = mapped_column(Boolean, default=False)
+    cancelled_by: Mapped[str] = mapped_column(String(10), default="")  # rider | driver
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
 
@@ -196,6 +224,7 @@ class RideRequest(Base):
     window_start: Mapped[time] = mapped_column(Time)
     window_end: Mapped[time] = mapped_column(Time)
     note: Mapped[str] = mapped_column(String(280), default="")
+    fare_negotiable: Mapped[bool] = mapped_column(Boolean, default=True)
     status: Mapped[str] = mapped_column(String(20), default="open")  # open | matched | cancelled
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
@@ -245,4 +274,38 @@ class StoredFile(Base):
     key: Mapped[str] = mapped_column(String(200), primary_key=True)
     content_type: Mapped[str] = mapped_column(String(100))
     data: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Report(Base):
+    """Something a member reports from the Safety centre. Admins answer it from the admin console."""
+
+    __tablename__ = "reports"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=uid)
+    number: Mapped[int] = mapped_column(Integer, Identity(start=1001), unique=True)  # shown as CL-1001
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    booking_id: Mapped[str | None] = mapped_column(ForeignKey("bookings.id", ondelete="SET NULL"), nullable=True)
+    category: Mapped[str] = mapped_column(String(40))
+    priority: Mapped[str] = mapped_column(String(20), default="normal")  # normal | urgent
+    body: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(20), default="open")  # open | in_progress | resolved
+    admin_note: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+    user: Mapped[User] = relationship(lazy="selectin")
+
+
+class PickupZone(Base):
+    """Admin-managed pickup places: approved ones are safe to stop at, the others are marked not to use."""
+
+    __tablename__ = "pickup_zones"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=uid)
+    name: Mapped[str] = mapped_column(String(120))
+    note: Mapped[str] = mapped_column(String(200), default="")
+    lat: Mapped[float] = mapped_column(Float)
+    lng: Mapped[float] = mapped_column(Float)
+    approved: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)

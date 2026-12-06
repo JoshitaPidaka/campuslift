@@ -1,7 +1,7 @@
 "use client";
 
-import { ArrowLeft, Phone, Share2, ShieldAlert, Star } from "lucide-react";
-import { AnimatePresence, motion, useAnimate } from "motion/react";
+import { ArrowLeft, Check, HardHat, Phone, Share2, Star } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -10,11 +10,13 @@ import { MapView, type MapMarker } from "@/components/map/map-view";
 import { Button } from "@/components/ui/button";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { api, type ApiError } from "@/lib/client/api";
-import { clock, relDay } from "@/lib/client/format";
+import { clock, RATING_TAG_LABEL, relDay } from "@/lib/client/format";
+import { useSession } from "@/lib/client/session";
 import { sendLive, useLive, useLiveFast } from "@/lib/client/live";
 import type { Booking, LiveLocation, LngLat } from "@/lib/client/types";
 import { cn } from "@/lib/utils";
-import { Avatar, Empty, Panel, SampleTag, Skeleton, Spinner, StatusPill } from "./kit";
+import { Avatar, Chip, Empty, Panel, SampleTag, Skeleton, Spinner, StatusPill } from "./kit";
+import { shareTrip, SosButton } from "./safety-tools";
 
 const STEPS = [
   { key: "requested", label: "Requested" },
@@ -42,58 +44,6 @@ function Progress({ status }: { status: Booking["status"] }) {
   );
 }
 
-/** Press and hold for 1.5 s so it can't fire by accident. */
-function SosButton({ bookingId }: { bookingId: string }) {
-  const [scope, animate] = useAnimate();
-  const timer = useRef<number | undefined>(undefined);
-  const [sent, setSent] = useState(false);
-
-  const fire = useCallback(() => {
-    setSent(true);
-    const send = (lat?: number, lng?: number) =>
-      api<{ alerted: number }>("/safety/sos", { body: { booking_id: bookingId, lat, lng } })
-        .then((r) => toast.error("SOS sent", { description: `${r.alerted} campus contact${r.alerted === 1 ? "" : "s"} alerted. Calling 112 now.` }))
-        .catch(() => toast.error("Could not reach CampusLift. Calling 112."))
-        .finally(() => {
-          location.href = "tel:112";
-        });
-    if (!navigator.geolocation) return void send();
-    navigator.geolocation.getCurrentPosition(
-      (p) => send(p.coords.latitude, p.coords.longitude),
-      () => send(),
-      { timeout: 4000 },
-    );
-  }, [bookingId]);
-
-  const start = () => {
-    if (sent) return;
-    animate(scope.current.querySelector("[data-fill]"), { scaleX: 1 }, { duration: 1.5, ease: "linear" });
-    timer.current = window.setTimeout(fire, 1500);
-  };
-  const cancel = () => {
-    window.clearTimeout(timer.current);
-    if (!sent) animate(scope.current.querySelector("[data-fill]"), { scaleX: 0 }, { duration: 0.25 });
-  };
-
-  return (
-    <button
-      ref={scope}
-      type="button"
-      onPointerDown={start}
-      onPointerUp={cancel}
-      onPointerLeave={cancel}
-      onKeyDown={(e) => (e.key === " " || e.key === "Enter") && !e.repeat && start()}
-      onKeyUp={cancel}
-      onContextMenu={(e) => e.preventDefault()}
-      className="relative flex h-12 w-full touch-none items-center justify-center gap-2 overflow-hidden rounded-full border border-[#e6a5a0]/40 font-semibold text-[#f0c2be] select-none"
-    >
-      <span data-fill className="absolute inset-0 origin-left scale-x-0 bg-[#c5534a]/45" />
-      <ShieldAlert className="relative size-4" aria-hidden />
-      <span className="relative">{sent ? "SOS sent" : "Hold for SOS"}</span>
-    </button>
-  );
-}
-
 function Stars({ value, onChange }: { value: number; onChange: (n: number) => void }) {
   return (
     <div className="flex gap-1" role="radiogroup" aria-label="Rating">
@@ -115,6 +65,9 @@ export function BookingLive() {
   const [otp, setOtp] = useState("");
   const [otpErr, setOtpErr] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
+  const [helmet, setHelmet] = useState(false);
+  const { me } = useSession();
+  const locationAllowed = me?.prefs?.location_sharing ?? true;
   const watch = useRef<number | null>(null);
 
   const load = useCallback(() => {
@@ -295,7 +248,7 @@ export function BookingLive() {
                     Read it to {b.trip.driver.first} only when you are with them at {b.pickup_label}. The ride starts when they enter it.
                   </p>
                   {demo && (
-                    <Button className="mt-5" variant="secondary" disabled={!!busy} onClick={() => act("start", { otp: b.otp }, "Ride started")}>
+                    <Button className="mt-5" variant="secondary" disabled={!!busy} onClick={() => act("start", { otp: b.otp, helmet_checked: true }, "Ride started")}>
                       {busy === "start" && <Spinner />} Sample ride: hand the code to the driver
                     </Button>
                   )}
@@ -305,7 +258,9 @@ export function BookingLive() {
                 <Panel>
                   <p className="font-semibold">{rider ? "Enjoy the ride. Helmet on." : `${b.rider.first} is on board`}</p>
                   <p className="mt-1 text-sm leading-relaxed text-porcelain/60">
-                    {rider ? `Check out when you reach ${b.trip.destination.label}, then pay ₹${b.fare} by UPI or cash.` : `Check out at the drop. ${b.rider.first} pays ₹${b.fare} by UPI or cash.`}
+                    {rider
+                      ? `Check out when you reach ${b.trip.destination.label}. Settle the agreed cost share (est. ₹${b.fare}) with ${b.trip.driver.first} directly, in cash or UPI.`
+                      : `Check out at the drop. ${b.rider.first} settles the agreed cost share (est. ₹${b.fare}) with you directly.`}
                   </p>
                   <div className="mt-4 flex gap-2">
                     <Button className="flex-1" disabled={!!busy} onClick={() => act("complete", undefined, "Checked out")}>
@@ -315,11 +270,7 @@ export function BookingLive() {
                       <Button
                         variant="outline"
                         aria-label="Share trip"
-                        onClick={() => {
-                          const text = `I'm riding with ${b.trip.driver.name} (${b.trip.driver.vehicle?.plate ?? ""}) to ${b.trip.destination.label}. Picked up at ${b.pickup_label}, ${clock(b.pickup_time)}.`;
-                          if (navigator.share) navigator.share({ title: "My CampusLift ride", text }).catch(() => {});
-                          else navigator.clipboard.writeText(text).then(() => toast.success("Trip details copied"));
-                        }}
+                        onClick={() => shareTrip(b)}
                       >
                         <Share2 className="size-4" aria-hidden />
                       </Button>
@@ -330,11 +281,37 @@ export function BookingLive() {
               {rider && b.status === "completed" && (
                 <Panel className="text-center">
                   <p className="text-lg font-bold">You made it.</p>
-                  <p className="mt-1 text-sm text-porcelain/60">Pay ₹{b.fare} to {b.trip.driver.first} by UPI or cash if you haven&apos;t.</p>
+                  <p className="mt-1 text-sm text-porcelain/60">
+                    If you haven&apos;t yet, settle the agreed cost share with {b.trip.driver.first} directly. CampusLift doesn&apos;t handle payments.
+                  </p>
                   <div className="mt-5 flex justify-center">
-                    <Stars value={b.rating ?? 0} onChange={(n) => act("rate", { rating: n }, "Thanks for rating")} />
+                    <Stars value={b.rating ?? 0} onChange={(n) => act("rate", { rating: n, tags: b.rating_tags ?? [] }, "Thanks for rating")} />
                   </div>
                   <p className="mt-2 text-xs text-porcelain/45">{b.rating ? "Rated. You can change it." : "How was the ride?"}</p>
+                  {!!b.rating && (
+                    <div className="mt-4">
+                      <p className="text-xs font-semibold text-porcelain/55">What went well?</p>
+                      <div className="mt-2 flex flex-wrap justify-center gap-2">
+                        {Object.entries(RATING_TAG_LABEL).map(([k, label]) => {
+                          const on = (b.rating_tags ?? []).includes(k);
+                          return (
+                            <Chip
+                              key={k}
+                              active={on}
+                              disabled={!!busy}
+                              onClick={() => {
+                                const tags = on ? b.rating_tags.filter((t) => t !== k) : [...(b.rating_tags ?? []), k];
+                                act("rate", { rating: b.rating, tags });
+                              }}
+                            >
+                              {on && <Check className="size-3.5" aria-hidden />}
+                              {label}
+                            </Chip>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </Panel>
               )}
 
@@ -357,8 +334,14 @@ export function BookingLive() {
               {!rider && b.status === "confirmed" && (
                 <Panel>
                   <p className="font-semibold">Start the ride at pickup</p>
-                  <p className="mt-1 text-sm text-porcelain/60">Ask {b.rider.first} for their 4-digit code and enter it here.</p>
+                  <p className="mt-1 text-sm text-porcelain/60">Check helmets, then ask {b.rider.first} for their 4-digit code and enter it here.</p>
+                  <label className="mt-4 flex cursor-pointer items-center gap-3 rounded-2xl bg-porcelain/[0.04] p-3.5 text-sm font-semibold ring-1 ring-porcelain/[0.06] ring-inset">
+                    <input type="checkbox" className="cl-check" checked={helmet} onChange={(e) => setHelmet(e.target.checked)} />
+                    <HardHat className="size-4 text-mauve" aria-hidden />
+                    Both of us are wearing helmets
+                  </label>
                   <InputOTP
+                    disabled={!helmet}
                     maxLength={4}
                     value={otp}
                     onChange={(v) => {
@@ -366,7 +349,7 @@ export function BookingLive() {
                       setOtpErr(null);
                     }}
                     onComplete={async (v: string) => {
-                      const ok = await act("start", { otp: v }, "Ride started");
+                      const ok = await act("start", { otp: v, helmet_checked: helmet }, "Ride started");
                       if (!ok) {
                         setOtp("");
                         setOtpErr("That code didn't match.");
@@ -382,16 +365,18 @@ export function BookingLive() {
                       ))}
                     </InputOTPGroup>
                   </InputOTP>
-                  {otpErr && <p className="mt-2 text-sm text-[#e6a5a0]">{otpErr}</p>}
+                  {otpErr && <p className="mt-2 text-sm text-bad">{otpErr}</p>}
                 </Panel>
               )}
               {!rider && active && (
                 <label className="flex cursor-pointer items-center justify-between gap-4 rounded-[1.5rem] bg-navy-2/60 p-5">
                   <span>
                     <span className="block font-semibold">Share my live location</span>
-                    <span className="text-sm text-porcelain/55">{b.rider.first} sees you approach on the map.</span>
+                    <span className="text-sm text-porcelain/55">
+                      {locationAllowed ? `${b.rider.first} sees you approach on the map.` : "Turned off in your privacy settings (Safety centre)."}
+                    </span>
                   </span>
-                  <input type="checkbox" className="cl-switch" checked={sharing} onChange={(e) => {
+                  <input type="checkbox" className="cl-switch" disabled={!locationAllowed} checked={sharing && locationAllowed} onChange={(e) => {
                       if (e.target.checked && !navigator.geolocation) return void toast.error("This browser can't share location.");
                       setSharing(e.target.checked);
                     }} />
@@ -400,7 +385,7 @@ export function BookingLive() {
               {!rider && b.status === "completed" && (
                 <Panel>
                   <p className="font-semibold">Ride checked out</p>
-                  <p className="mt-1 text-sm text-porcelain/60">Collect ₹{b.fare} from {b.rider.first} by UPI or cash.</p>
+                  <p className="mt-1 text-sm text-porcelain/60">Settle the agreed cost share with {b.rider.first} directly, in cash or UPI. CampusLift doesn&apos;t handle payments.</p>
                 </Panel>
               )}
 
