@@ -76,24 +76,53 @@ Uploaded licences and RCs are stored in the database. To use Supabase Storage in
 
 ### AI check of uploaded documents (optional)
 
-Claude reads each uploaded licence, RC, insurance or college ID first. It tells the student at once
-about a blurry photo or the wrong document, and leaves you a summary, the fields it read and a
+An AI model reads each uploaded licence, RC, insurance or college ID first. It tells the student at
+once about a blurry photo or the wrong document, and leaves you a summary, the fields it read and a
 pass/fail list in `/app/admin`. It never approves or rejects anything: you still decide. Until it is
 switched on, uploads go straight to your review as before.
 
-Pick one way to pay for it (Claude isn't in AI Gateway's free tier):
+**Free: Gemini 2.5 Flash on Vercel AI Gateway** (what production uses)
 
-- **Vercel AI Gateway** (no key to copy): Vercel → **AI Gateway** → add credits. Then on
-  `campuslift-api` set `CL_SCREENING` = `gateway` and redeploy. The API signs in with the project's
-  own OIDC token. `/api/health` then shows `"ai_check": {"provider": "gateway", "auth": "oidc"}`.
-- **Anthropic API key**: create a key at platform.claude.com, then on `campuslift-api` set
-  `CL_ANTHROPIC_API_KEY` (mark it Sensitive) and redeploy.
+1. Vercel → **AI Gateway** → add a credit card. Vercel requires a card before the free monthly
+   credit works. The free credit isn't charged to the card; only credits you choose to buy are.
+2. On `campuslift-api` set `CL_SCREENING` = `gateway` and `CL_SCREENING_MODEL` =
+   `google/gemini-2.5-flash`, then redeploy. The API signs in with the project's own OIDC token, so
+   there's no key to copy. `/api/health` shows `"ai_check": {"provider": "gateway", "auth": "oidc"}`.
 
-It uses Claude Opus 5.5: roughly 3 to 7 US cents a document. `CL_SCREENING_MODEL` can name a
-cheaper Claude model instead (`anthropic/claude-haiku-5.5` on the gateway, `claude-haiku-5-5` with a
-key; well under a cent each). Each document is checked at most 5 times a day and 200 checks a day in
-total (`CL_SCREENING_RUNS_PER_DOCUMENT`, `CL_SCREENING_RUNS_PER_DAY`); **Run again** in the admin
-page ignores the limits. Set `CL_SCREENING=off` to stop it.
+Without the card, each check fails with "Vercel needs a card on file…" in the admin page. Uploads
+still reach you and you review them by hand. Once the free credit for the month is used up, checks
+fail the same way until it resets.
+
+**Paid: Claude**, which reads documents more carefully:
+
+- On the gateway: buy credits in Vercel → **AI Gateway**, then remove `CL_SCREENING_MODEL` (the
+  default is `anthropic/claude-opus-5.5`).
+- With an Anthropic API key: create a key at platform.claude.com, set `CL_ANTHROPIC_API_KEY` (mark it
+  Sensitive) and `CL_SCREENING` = `anthropic`, and remove `CL_SCREENING_MODEL`.
+
+Claude Opus 5.5 costs roughly 3 to 7 US cents a document; `anthropic/claude-haiku-5.5` (or
+`claude-haiku-5-5` with a key) is well under a cent. If you switch, update the AI sentence in the
+privacy notice (`data/legal.ts`).
+
+Each document is checked at most 5 times a day and 200 checks a day in total
+(`CL_SCREENING_RUNS_PER_DOCUMENT`, `CL_SCREENING_RUNS_PER_DAY`); **Run again** in the admin page
+ignores the limits. Set `CL_SCREENING=off` to stop it.
+
+### Checking licences and RCs on Parivahan
+
+The admin page has a **Check on Parivahan** box for each driving licence and RC. It links to the
+government's lookup and gives you the number (and, for licences, the date of birth) the AI read, with
+copy buttons. **Mark verified** stays off until you tick "I looked this up on Parivahan and it
+matches". If the AI check is off or couldn't read the document, type the details from the file.
+
+- Driving licence: parivahan.gov.in → licence status page (licence number + date of birth). Compare
+  the name and valid-till date, and check that MCWG or MCWOG is listed.
+- RC: parivahan.gov.in → Informational Services → Know Your Vehicle Details (sign in with a mobile
+  OTP), or the mParivahan app. Compare the model, the registration validity and the owner's name
+  (partly hidden).
+
+After you verify or send back a document, the API deletes the full number and date of birth from the
+AI's notes and keeps the last four characters.
 
 ## 3. Vercel: the website
 

@@ -13,6 +13,7 @@ from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 
 import anthropic
+import httpx
 from sqlalchemy import func, select
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,6 +26,8 @@ from .models import Document, DocumentScreening, User
 log = logging.getLogger("campuslift.screening")
 
 GATEWAY_URL = "https://ai-gateway.vercel.sh"
+# CL_SCREENING_MODEL overrides these. On the gateway, "anthropic/..." models go through the Messages
+# API; any other model (e.g. google/gemini-2.5-flash, on AI Gateway's free tier) through Chat Completions.
 MODEL = {"anthropic": "claude-opus-5-5", "gateway": "anthropic/claude-opus-5.5"}
 KIND_NAMES = {
     "driving_licence": "Driving licence",
@@ -73,7 +76,7 @@ SYSTEM = """You take the first look at documents that students upload to CampusL
 
 For the uploaded document:
 1. Say what kind of document it actually is.
-2. Copy the fields printed on it. Leave a field empty when it isn't on the document or you can't read it; never guess. For the document number give only its last four letters or digits. Write dates as YYYY-MM-DD.
+2. Copy the fields printed on it. Leave a field empty when it isn't on the document or you can't read it; never guess. Copy the document number exactly as printed. Write dates as YYYY-MM-DD.
 3. Go through each check you are given, in the order given, copying its wording into "check". Use "pass" when the document clearly shows it, "fail" when it clearly doesn't, and "unclear" when you can't tell. Add a short note for anything that isn't a plain pass.
 4. Choose a verdict: "looks_good" when every check passes; "reject_suggested" when it is the wrong document, expired, belongs to someone else, or shows signs of editing; otherwise "needs_attention".
 5. Write a one or two sentence summary for the admin.
@@ -97,14 +100,15 @@ SCHEMA = {
             "type": "object",
             "properties": {
                 "name": {"type": "string"},
-                "number_last4": {"type": "string"},
+                "number": {"type": "string"},
+                "date_of_birth": {"type": "string"},
                 "valid_till": {"type": "string"},
                 "issuer": {"type": "string"},
                 "vehicle_classes": {"type": "array", "items": {"type": "string"}},
                 "registration_number": {"type": "string"},
                 "vehicle": {"type": "string"},
             },
-            "required": ["name", "number_last4", "valid_till", "issuer", "vehicle_classes", "registration_number", "vehicle"],
+            "required": ["name", "number", "date_of_birth", "valid_till", "issuer", "vehicle_classes", "registration_number", "vehicle"],
             "additionalProperties": False,
         },
         "checks": {
@@ -159,39 +163,52 @@ def _prompt(doc: Document, user: User, typed_last4: str) -> str:
     return "\n".join(lines)
 
 
-def _file_block(data: bytes, media_type: str) -> dict:
-    b64 = base64.standard_b64encode(data).decode()
-    if media_type == "application/pdf":
-        return {"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": b64}}
-    if media_type in IMAGE_TYPES:
-        return {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": b64}}
-    raise ScreeningUnavailable(f"Can't read {media_type or 'this kind of'} files.")
+def _check_type(media_type: str) -> None:
+    if media_type != "application/pdf" and media_type not in IMAGE_TYPES:
+        raise ScreeningUnavailable(f"Can't read {media_type or 'this kind of'} files.")
 
 
-async def _ask_claude(content: list[dict], oidc_token: str | None) -> tuple[dict, str]:
+def _gateway_key(oidc_token: str | None) -> str:
+    key = os.environ.get("AI_GATEWAY_API_KEY") or oidc_token or os.environ.get("VERCEL_OIDC_TOKEN")
+    if not key:
+        raise ScreeningUnavailable("No AI Gateway sign-in: this only works on Vercel, or with AI_GATEWAY_API_KEY set.")
+    return key
+
+
+async def _ask_model(data: bytes, media_type: str, prompt: str, oidc_token: str | None) -> tuple[dict, str]:
     s = get_settings()
     provider = s.screening_provider
     model = s.screening_model or MODEL.get(provider, "")
+    _check_type(media_type)
+    if provider == "gateway" and not model.startswith("anthropic/"):
+        return await _ask_gateway_chat(model, data, media_type, prompt, _gateway_key(oidc_token))
+    if provider not in ("anthropic", "gateway"):
+        raise ScreeningUnavailable("The AI check is off.")
+    return await _ask_claude(model, data, media_type, prompt, oidc_token)
+
+
+async def _ask_claude(model: str, data: bytes, media_type: str, prompt: str, oidc_token: str | None) -> tuple[dict, str]:
+    s = get_settings()
+    b64 = base64.standard_b64encode(data).decode()
+    if media_type == "application/pdf":
+        file_block = {"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": b64}}
+    else:
+        file_block = {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": b64}}
     request = {
         "model": model,
         "max_tokens": 16000,
         "system": SYSTEM,
-        "messages": [{"role": "user", "content": content}],
+        "messages": [{"role": "user", "content": [file_block, {"type": "text", "text": prompt}]}],
         "output_config": {"effort": "medium", "format": {"type": "json_schema", "schema": SCHEMA}},
     }
     try:
-        if provider == "anthropic":
+        if s.screening_provider == "anthropic":
             async with anthropic.AsyncAnthropic(api_key=s.anthropic_api_key, timeout=90, max_retries=1) as client:
                 # If a safety classifier declines, the API re-runs the request on its recommended model.
                 resp = await client.beta.messages.create(betas=["server-side-fallback-2026-07-01"], fallbacks="default", **request)
-        elif provider == "gateway":
-            key = os.environ.get("AI_GATEWAY_API_KEY") or oidc_token or os.environ.get("VERCEL_OIDC_TOKEN")
-            if not key:
-                raise ScreeningUnavailable("No AI Gateway sign-in: this only works on Vercel, or with AI_GATEWAY_API_KEY set.")
-            async with anthropic.AsyncAnthropic(api_key=key, base_url=GATEWAY_URL, timeout=90, max_retries=1) as client:
-                resp = await client.messages.create(**request)
         else:
-            raise ScreeningUnavailable("The AI check is off.")
+            async with anthropic.AsyncAnthropic(api_key=_gateway_key(oidc_token), base_url=GATEWAY_URL, timeout=90, max_retries=1) as client:
+                resp = await client.messages.create(**request)
     except anthropic.AuthenticationError as e:
         raise ScreeningUnavailable(f"The AI service refused the sign-in ({e.status_code}). Check the API key or AI Gateway setup.") from e
     except anthropic.PermissionDeniedError as e:
@@ -208,11 +225,92 @@ async def _ask_claude(content: list[dict], oidc_token: str | None) -> tuple[dict
     if resp.stop_reason == "max_tokens":
         raise ScreeningUnavailable("The AI's answer was cut short. Run the check again.")
     text = next((b.text for b in resp.content if b.type == "text"), "")
+    return _parse(text), resp.model or model
+
+
+async def _ask_gateway_chat(model: str, data: bytes, media_type: str, prompt: str, key: str) -> tuple[dict, str]:
+    """Models from other companies on Vercel AI Gateway, through its OpenAI-style Chat Completions API."""
+    b64 = base64.standard_b64encode(data).decode()
+    if media_type == "application/pdf":
+        file_part = {"type": "file", "file": {"data": b64, "media_type": "application/pdf", "filename": "document.pdf"}}
+    else:
+        file_part = {"type": "image_url", "image_url": {"url": f"data:{media_type};base64,{b64}"}}
+    body = {
+        "model": model,
+        "max_tokens": 8000,
+        "messages": [
+            {"role": "system", "content": SYSTEM},
+            {"role": "user", "content": [file_part, {"type": "text", "text": prompt}]},
+        ],
+        "response_format": {"type": "json_schema", "json_schema": {"name": "document_check", "schema": SCHEMA}},
+    }
     try:
-        result = json.loads(text)
+        async with httpx.AsyncClient(timeout=90) as c:
+            r = await c.post(f"{GATEWAY_URL}/v1/chat/completions", json=body, headers={"Authorization": f"Bearer {key}"})
+    except httpx.HTTPError as e:
+        raise ScreeningUnavailable("Could not reach the AI service.") from e
+    if r.status_code != 200:
+        try:
+            err = r.json().get("error") or {}
+        except ValueError:
+            err = {}
+        msg, kind = str(err.get("message", ""))[:160], err.get("type", "")
+        if kind == "customer_verification_required":
+            raise ScreeningUnavailable("Vercel needs a card on file before the free AI credit works: Vercel → AI Gateway → add a card.")
+        if r.status_code == 429:
+            raise ScreeningUnavailable("The free AI limit was reached for now. Run the check again in a few minutes.")
+        if r.status_code in (401, 403):
+            raise ScreeningUnavailable(f"AI Gateway refused the request ({r.status_code}). {msg}".strip())
+        raise ScreeningUnavailable(f"The AI service returned an error ({r.status_code}). {msg}".strip())
+    out = r.json()
+    choice = (out.get("choices") or [{}])[0]
+    if choice.get("finish_reason") == "length":
+        raise ScreeningUnavailable("The AI's answer was cut short. Run the check again.")
+    if choice.get("finish_reason") == "content_filter":
+        raise ScreeningUnavailable("The AI declined to read this document. Check it by hand.")
+    return _parse((choice.get("message") or {}).get("content") or ""), out.get("model") or model
+
+
+def _parse(text: str) -> dict:
+    """Read the JSON answer. Models outside Anthropic's API don't always follow the schema exactly,
+    so tidy it into the shape the admin page expects."""
+    t = text.strip()
+    if t.startswith("```"):
+        t = t.strip("`").removeprefix("json").strip()
+    try:
+        r = json.loads(t)
     except ValueError as e:
         raise ScreeningUnavailable("The AI's answer could not be read. Run the check again.") from e
-    return result, resp.model or model
+    if not isinstance(r, dict):
+        raise ScreeningUnavailable("The AI's answer could not be read. Run the check again.")
+    if r.get("verdict") not in ("looks_good", "needs_attention", "reject_suggested"):
+        r["verdict"] = "needs_attention"
+    ex = r.get("extracted") if isinstance(r.get("extracted"), dict) else {}
+    r["extracted"] = {k: ex.get(k) for k in SCHEMA["properties"]["extracted"]["required"] if ex.get(k)}
+    checks = r.get("checks") if isinstance(r.get("checks"), list) else []
+    r["checks"] = [
+        {"check": str(c.get("check", ""))[:200], "result": c.get("result") if c.get("result") in ("pass", "fail", "unclear") else "unclear", "note": str(c.get("note", ""))[:300]}
+        for c in checks if isinstance(c, dict)
+    ][:12]
+    if r["verdict"] == "looks_good" and any(c["result"] != "pass" for c in r["checks"]):
+        r["verdict"] = "needs_attention"  # never "looks good" with an open question
+    for k in ("summary", "student_message", "document_type"):
+        r[k] = str(r.get(k) or "")[:600]
+    return r
+
+
+def forget_details(doc: Document) -> None:
+    """Once the admin has decided, keep only the last four characters of the number and drop the
+    date of birth; they were only needed for the Parivahan check."""
+    row = doc.screening if "screening" not in sa_inspect(doc).unloaded else None
+    if not row or not row.result:
+        return
+    ex = dict((row.result or {}).get("extracted") or {})
+    number = "".join(ch for ch in str(ex.pop("number", "")).upper() if ch.isalnum())
+    ex.pop("date_of_birth", None)
+    if number:
+        ex["number_last4"] = number[-4:]
+    row.result = {**row.result, "extracted": ex}
 
 
 async def _runs_today(db: AsyncSession, day: date) -> int:
@@ -246,8 +344,7 @@ async def screen(db: AsyncSession, doc: Document, user: User, *, typed_last4: st
     await db.commit()
     try:
         data, media_type = await storage.get(doc.file_path)
-        content = [_file_block(data, media_type), {"type": "text", "text": _prompt(doc, user, typed_last4)}]
-        result, model = await _ask_claude(content, oidc_token)
+        result, model = await _ask_model(data, media_type, _prompt(doc, user, typed_last4), oidc_token)
         row.status, row.verdict, row.result, row.model = "done", result.get("verdict", ""), result, model
     except ScreeningUnavailable as e:
         row.status, row.error = "failed", str(e)[:300]

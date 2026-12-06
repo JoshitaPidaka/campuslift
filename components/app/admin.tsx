@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, CircleHelp, ExternalLink, RefreshCw, Sparkles, X } from "lucide-react";
+import { Check, CircleHelp, Copy, ExternalLink, Landmark, RefreshCw, Sparkles, X } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -32,13 +32,139 @@ const VERDICT = {
 
 const FIELDS: [keyof Screening["extracted"], string][] = [
   ["name", "Name"],
-  ["number_last4", "Number ends"],
+  ["number", "Number"],
+  ["date_of_birth", "Date of birth"],
   ["valid_till", "Valid till"],
   ["issuer", "Issued by"],
   ["vehicle_classes", "Classes"],
   ["registration_number", "Registration"],
   ["vehicle", "Vehicle"],
 ];
+
+// Parivahan is the government's own record. The admin looks the document up there by hand.
+const PARIVAHAN: Record<string, { href: string; link: string; steps: string; gate: boolean }> = {
+  driving_licence: {
+    href: "https://parivahan.gov.in/rcdlstatus/?pur_cd=101",
+    link: "Open licence status on Parivahan",
+    steps:
+      "Enter the licence number and date of birth below, then the captcha. Compare the name and the valid-till date, and check that MCWG or MCWOG (motorcycle) is listed.",
+    gate: true,
+  },
+  vehicle_rc: {
+    href: "https://parivahan.gov.in/",
+    link: "Open Parivahan",
+    steps:
+      "Go to Informational Services, then Know Your Vehicle Details. Sign in with a mobile OTP and enter the registration number below. Compare the bike model, the registration validity and the owner's name (Parivahan hides part of it). The mParivahan app has the same lookup.",
+    gate: true,
+  },
+  insurance: {
+    href: "https://parivahan.gov.in/",
+    link: "Open Parivahan",
+    steps:
+      "Optional: Know Your Vehicle Details (under Informational Services) also shows the insurance valid-till date for the registration number below.",
+    gate: false,
+  },
+};
+
+const needsParivahan = (kind: string) => PARIVAHAN[kind]?.gate ?? false;
+
+// Parivahan wants licence numbers as "AP16 20190012345": state and RTO code, a space, then the rest
+function dlForParivahan(raw: string) {
+  const compact = raw.replace(/[^0-9a-z]/gi, "").toUpperCase();
+  return compact.length === 15 ? `${compact.slice(0, 4)} ${compact.slice(4)}` : raw.trim();
+}
+
+// The AI writes dates as YYYY-MM-DD; Parivahan's form takes DD-MM-YYYY
+function dmy(iso: string) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : iso.trim();
+}
+
+async function copy(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success("Copied");
+  } catch {
+    toast.error("Could not copy. Select the text instead.");
+  }
+}
+
+function CopyField({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs text-porcelain/45">{label}</dt>
+      <dd className="flex items-center gap-1">
+        {value ? (
+          <>
+            <span className="font-mono text-sm font-medium break-all select-all">{value}</span>
+            <button
+              type="button"
+              onClick={() => copy(value)}
+              aria-label={`Copy ${label.toLowerCase()}`}
+              className="grid size-8 shrink-0 place-items-center rounded-lg text-porcelain/50 transition-colors hover:bg-porcelain/10 hover:text-porcelain"
+            >
+              <Copy className="size-3.5" aria-hidden />
+            </button>
+          </>
+        ) : (
+          <span className="text-sm text-porcelain/50">Read it from the file</span>
+        )}
+      </dd>
+    </div>
+  );
+}
+
+function ParivahanCheck({
+  d,
+  confirmed,
+  onConfirm,
+}: {
+  d: Queued;
+  confirmed: boolean;
+  onConfirm: (v: boolean) => void;
+}) {
+  const p = PARIVAHAN[d.kind];
+  if (!p) return null;
+  const x = d.screening?.status === "done" ? d.screening.extracted : {};
+  return (
+    <div className="grid gap-3 rounded-xl border border-porcelain/10 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-2 text-sm font-semibold text-porcelain/80">
+          <Landmark className="size-4 text-mauve" aria-hidden /> Check on Parivahan
+        </span>
+        <Button size="sm" variant="outline" asChild>
+          <a href={p.href} target="_blank" rel="noopener noreferrer">
+            <ExternalLink className="size-3.5" aria-hidden /> {p.link}
+          </a>
+        </Button>
+      </div>
+      <p className="text-sm leading-relaxed text-porcelain/60">{p.steps}</p>
+      <dl className="grid grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-2 sm:grid-cols-2">
+        {d.kind === "driving_licence" ? (
+          <>
+            <CopyField label="Licence number" value={x.number ? dlForParivahan(x.number) : ""} />
+            <CopyField label="Date of birth" value={x.date_of_birth ? dmy(x.date_of_birth) : ""} />
+          </>
+        ) : (
+          <CopyField label="Registration number" value={(x.registration_number || d.user.plate || "").toUpperCase()} />
+        )}
+      </dl>
+      {p.gate && (
+        <label className="flex cursor-pointer items-start gap-2.5 text-sm">
+          <input
+            type="checkbox"
+            checked={confirmed}
+            onChange={(e) => onConfirm(e.target.checked)}
+            className="mt-0.5 size-4 shrink-0 accent-mauve"
+          />
+          <span className={confirmed ? "text-porcelain" : "text-porcelain/70"}>
+            I looked this up on Parivahan and it matches the upload
+          </span>
+        </label>
+      )}
+    </div>
+  );
+}
 
 async function openFile(id: string) {
   const res = await fetch(apiUrl(`/verify/documents/${id}/file`), { headers: { Authorization: `Bearer ${getToken()}` } });
@@ -69,7 +195,9 @@ function AiCheck({ s, busy, onRerun }: { s: Screening | null; busy: boolean; onR
       </div>
     );
   const v = s.verdict ? VERDICT[s.verdict] : null;
-  const fields = FIELDS.map(([k, label]) => {
+  const shown: [keyof Screening["extracted"], string][] =
+    s.extracted.number || !s.extracted.number_last4 ? FIELDS : [FIELDS[0], ["number_last4", "Number ends"], ...FIELDS.slice(1)];
+  const fields = shown.map(([k, label]) => {
     const raw = s.extracted[k];
     const value = Array.isArray(raw) ? raw.join(", ") : raw;
     return value ? ([label, value] as const) : null;
@@ -125,6 +253,7 @@ export function AdminScreen() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  const [checked, setChecked] = useState<Record<string, boolean>>({});
 
   const load = () => {
     api<Queued[]>("/admin/documents").then(setQueue).catch(() => setQueue([]));
@@ -142,6 +271,8 @@ export function AdminScreen() {
   async function review(d: Queued, status: "verified" | "rejected") {
     const note = status === "rejected" ? noteFor(d).trim() : (notes[d.id] ?? "").trim();
     if (status === "rejected" && !note) return toast.error("Add a short note so the student knows what to fix.");
+    if (status === "verified" && needsParivahan(d.kind) && !checked[d.id])
+      return toast.error("Look it up on Parivahan first, then tick the box.");
     setBusy(d.id);
     try {
       await api(`/admin/documents/${d.id}/review`, { body: { status, note } });
@@ -174,7 +305,8 @@ export function AdminScreen() {
   return (
     <div className="mx-auto max-w-4xl">
       <PageTitle eyebrow="Admin" title="Review documents">
-        An AI check reads each upload first and leaves notes. It only advises: you decide.
+        An AI check reads each upload first and leaves notes. Then look licences and RCs up on Parivahan. You
+        decide.
       </PageTitle>
       <dl className="mb-10 grid grid-cols-2 gap-3 sm:grid-cols-5">
         {(
@@ -215,6 +347,11 @@ export function AdminScreen() {
                   </Button>
                 </div>
                 <AiCheck s={d.screening} busy={busy === `ai:${d.id}`} onRerun={() => rerun(d)} />
+                <ParivahanCheck
+                  d={d}
+                  confirmed={!!checked[d.id]}
+                  onConfirm={(v) => setChecked((c) => ({ ...c, [d.id]: v }))}
+                />
                 <TextInput
                   placeholder="Note to the student (needed when sending back)"
                   value={noteFor(d)}
@@ -224,7 +361,10 @@ export function AdminScreen() {
                   <Button variant="outline" disabled={busy === d.id} onClick={() => review(d, "rejected")}>
                     Send back
                   </Button>
-                  <Button disabled={busy === d.id} onClick={() => review(d, "verified")}>
+                  <Button
+                    disabled={busy === d.id || (needsParivahan(d.kind) && !checked[d.id])}
+                    onClick={() => review(d, "verified")}
+                  >
                     {busy === d.id && <Spinner />} Mark verified
                   </Button>
                 </div>

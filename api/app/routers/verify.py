@@ -28,7 +28,7 @@ from ..models import DigilockerSession, Document, User
 from ..realtime import notify
 from ..schemas import ReviewIn, document_out, user_private
 from ..screening import KIND_NAMES as KINDS
-from ..screening import screen, screening_out
+from ..screening import forget_details, screen, screening_out
 
 router = APIRouter()
 
@@ -269,6 +269,7 @@ async def review(doc_id: str, body: ReviewIn, admin: User = Depends(admin_user),
     if not doc:
         raise HTTPException(404, "Document not found.")
     doc.status, doc.review_note, doc.reviewed_at = body.status, body.note.strip(), datetime.now(timezone.utc)
+    forget_details(doc)
     title = f"{KINDS[doc.kind]} verified" if body.status == "verified" else f"{KINDS[doc.kind]} needs another look"
     await notify(db, doc.user_id, "review", title, body.note.strip(), "/app/verify")
     await db.commit()

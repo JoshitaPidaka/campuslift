@@ -175,7 +175,7 @@ export interface Doc {
   review_note: string;
   created_at: string;
   has_file: boolean;
-  /** Claude's first look, while the document waits for an admin. */
+  /** The AI's first look, while the document waits for an admin. */
   check: { verdict: Verdict; message: string } | null;
 }
 
@@ -190,7 +190,9 @@ export interface Screening {
   document_type: string;
   extracted: Partial<{
     name: string;
+    number: string;
     number_last4: string;
+    date_of_birth: string;
     valid_till: string;
     issuer: string;
     vehicle_classes: string[];
