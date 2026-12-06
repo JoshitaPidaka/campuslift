@@ -6,10 +6,16 @@ bash <<'SETUP'
 set -euo pipefail
 SITES="https://campuslift-weld.vercel.app/*,http://localhost:3000/*"
 
-BILLING=$(gcloud billing accounts list --filter=open=true --format="value(name)" --limit=1)
-BILLING=${BILLING#billingAccounts/}
+# Your billing account's ID (Billing → Account management), or leave empty to use the first open one
+BILLING=""
 if [ -z "$BILLING" ]; then
-  echo "No billing account yet. Add one at console.cloud.google.com/billing, then paste this again."
+  BILLING=$(gcloud billing accounts list --filter=open=true --format="value(name)" --limit=1)
+  BILLING=${BILLING#billingAccounts/}
+fi
+if [ -z "$BILLING" ]; then
+  echo "No open billing account found for $(gcloud config get-value account 2>/dev/null). These are visible:"
+  gcloud billing accounts list
+  echo "Put your billing account ID in BILLING=\"\" at the top and paste this again."
   exit 1
 fi
 
