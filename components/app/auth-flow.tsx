@@ -294,7 +294,9 @@ export function AuthFlow() {
                 <div>
                   <p className="mb-2 text-sm font-semibold text-mauve">{copy.eyebrow}</p>
                   <h1 className="text-[2rem] sm:text-[2.3rem]">{copy.title}</h1>
-                  <p className="mt-3 leading-relaxed text-porcelain/65">{copy.body}</p>
+                  <p className="mt-3 leading-relaxed text-porcelain/65">
+                    {phoneOn ? copy.body : copy.body.replace("email or mobile number", "email")}
+                  </p>
                 </div>
                 {phoneOn && (
                   <Segmented
