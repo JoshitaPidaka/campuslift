@@ -59,12 +59,15 @@ class Settings(BaseSettings):
     # database on a server without a disk of its own (Vercel, production), else storage_dir.
     storage: Literal["auto", "local", "db", "supabase"] = "auto"
 
-    # Claude takes a first look at each uploaded document; an admin still decides. "auto": the
-    # Anthropic API when CL_ANTHROPIC_API_KEY is set, else off. "gateway": Vercel AI Gateway, paid
-    # from the team's AI Gateway credits; on Vercel the project's own OIDC token signs in.
-    screening: Literal["auto", "off", "anthropic", "gateway"] = "auto"
+    # An AI model takes a first look at each uploaded document; an admin still decides. "auto": the
+    # Anthropic API when CL_ANTHROPIC_API_KEY is set, else Cloudflare Workers AI (free daily
+    # allowance, no card) when CL_CLOUDFLARE_ACCOUNT_ID and CL_CLOUDFLARE_API_TOKEN are set, else off.
+    # "gateway": Vercel AI Gateway; on Vercel the project's own OIDC token signs in.
+    screening: Literal["auto", "off", "anthropic", "gateway", "cloudflare"] = "auto"
     anthropic_api_key: str = ""
-    screening_model: str = ""  # empty: Claude Opus 5.5 under the provider's own name for it
+    cloudflare_account_id: str = ""
+    cloudflare_api_token: str = ""
+    screening_model: str = ""  # empty: the provider's default in screening.MODEL
     screening_runs_per_document: int = 5  # a day, so a student re-uploading can't run up the bill
     screening_runs_per_day: int = 200  # across everyone
 
@@ -97,9 +100,13 @@ class Settings(BaseSettings):
         return problems
 
     @property
-    def screening_provider(self) -> Literal["off", "anthropic", "gateway"]:
+    def screening_provider(self) -> Literal["off", "anthropic", "gateway", "cloudflare"]:
         if self.screening == "auto":
-            return "anthropic" if self.anthropic_api_key else "off"
+            if self.anthropic_api_key:
+                return "anthropic"
+            if self.cloudflare_account_id and self.cloudflare_api_token:
+                return "cloudflare"
+            return "off"
         return self.screening
 
     @property

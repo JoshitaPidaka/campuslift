@@ -81,28 +81,40 @@ once about a blurry photo or the wrong document, and leaves you a summary, the f
 pass/fail list in `/app/admin`. It never approves or rejects anything: you still decide. Until it is
 switched on, uploads go straight to your review as before.
 
-**Free: Gemini 2.5 Flash on Vercel AI Gateway** (what production uses)
+**Free, no card: Cloudflare Workers AI** (what production is set up for)
 
-1. Vercel → **AI Gateway** → add a credit card. Vercel requires a card before the free monthly
-   credit works. The free credit isn't charged to the card; only credits you choose to buy are.
-2. On `campuslift-api` set `CL_SCREENING` = `gateway` and `CL_SCREENING_MODEL` =
-   `google/gemini-2.5-flash`, then redeploy. The API signs in with the project's own OIDC token, so
-   there's no key to copy. `/api/health` shows `"ai_check": {"provider": "gateway", "auth": "oidc"}`.
+It uses Meta's Llama 4 Scout on Cloudflare. The free plan gives a daily allowance (10,000
+"neurons"; by our estimate around 50 documents a day) and never charges: past the allowance, checks fail until it
+resets at 00:00 UTC (5:30 am in India), and you review those uploads by hand. Cloudflare doesn't
+train on what you send.
 
-Without the card, each check fails with "Vercel needs a card on file…" in the admin page. Uploads
-still reach you and you review them by hand. Once the free credit for the month is used up, checks
-fail the same way until it resets.
+1. Sign up at dash.cloudflare.com (free plan, no card).
+2. Go to **AI → Workers AI → Use REST API**. Copy the **Account ID** and select **Create a Workers
+   AI API Token**, then copy the token. It's shown only once.
+3. Vercel → `campuslift-api` → Settings → Environment Variables (Production):
+   - `CL_CLOUDFLARE_ACCOUNT_ID` = the account ID
+   - `CL_CLOUDFLARE_API_TOKEN` = the token (mark it Sensitive)
+4. Redeploy `campuslift-api`. With `CL_SCREENING` unset or `auto`, the check switches itself on.
+   `/api/health` shows `"ai_check": {"provider": "cloudflare", "auth": "token"}`.
 
-**Paid: Claude**, which reads documents more carefully:
+Photos are shrunk to 1600 px before they're sent. For PDFs, the first page is turned into a picture
+and any text inside the PDF goes along with it. `CL_SCREENING_MODEL` can name another Workers AI
+model that reads images (for example `@cf/mistralai/mistral-small-3.1-24b-instruct`).
 
-- On the gateway: buy credits in Vercel → **AI Gateway**, then remove `CL_SCREENING_MODEL` (the
-  default is `anthropic/claude-opus-5.5`).
-- With an Anthropic API key: create a key at platform.claude.com, set `CL_ANTHROPIC_API_KEY` (mark it
-  Sensitive) and `CL_SCREENING` = `anthropic`, and remove `CL_SCREENING_MODEL`.
+**Other options:**
 
-Claude Opus 5.5 costs roughly 3 to 7 US cents a document; `anthropic/claude-haiku-5.5` (or
-`claude-haiku-5-5` with a key) is well under a cent. If you switch, update the AI sentence in the
-privacy notice (`data/legal.ts`).
+- **Gemini on Vercel AI Gateway:** free monthly credit, but Vercel needs a card on file first
+  (Vercel → AI Gateway → add a card; the free credit isn't charged). Set `CL_SCREENING` = `gateway`
+  and `CL_SCREENING_MODEL` = `google/gemini-2.5-flash`. There's no key to copy: on Vercel, the
+  project signs in with its own token.
+- **Claude** reads documents more carefully but isn't free. On the gateway, buy credits and set
+  `CL_SCREENING` = `gateway` with no `CL_SCREENING_MODEL`. With an Anthropic API key, set
+  `CL_ANTHROPIC_API_KEY` (Sensitive). Claude Opus 5.5 costs roughly 3 to 7 US cents a document;
+  `anthropic/claude-haiku-5.5` (or `claude-haiku-5-5` with a key) is well under a cent.
+
+Don't use Google AI Studio's free Gemini key: its terms say not to send personal information to
+the free service, and licences are personal information. If you switch provider, update the AI
+sentence in the privacy notice (`data/legal.ts`).
 
 Each document is checked at most 5 times a day and 200 checks a day in total
 (`CL_SCREENING_RUNS_PER_DOCUMENT`, `CL_SCREENING_RUNS_PER_DAY`); **Run again** in the admin page
