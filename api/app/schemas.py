@@ -5,6 +5,7 @@ from datetime import date, time
 from pydantic import BaseModel, EmailStr, Field
 
 from .models import Booking, Document, RideRequest, Trip, TripPin, User
+from .screening import screening_out
 
 DRIVER_DOCS = ("driving_licence", "vehicle_rc")
 RIDER_DOCS = ("college_id",)
@@ -175,6 +176,7 @@ def document_out(d: Document) -> dict:
         "review_note": d.review_note,
         "created_at": d.created_at,
         "has_file": bool(d.file_path),
+        "check": screening_out(d, for_admin=False),
     }
 
 

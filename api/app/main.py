@@ -14,6 +14,7 @@ from . import models  # noqa: F401  (registers the tables)
 from .config import get_settings
 from .db import Base, engine
 from .routers import account, bookings, live, rides, verify
+from .screening import provider_status
 from .seed import seed_demo
 from .storage import ensure_bucket
 
@@ -103,9 +104,10 @@ for r in (account.router, rides.router, bookings.router, verify.router, live.rou
 
 
 @app.get("/api/health")
-async def health():
+async def health(request: Request):
     s = get_settings()
     out = {"ok": True, "env": s.env, "auth": s.auth_mode, "digilocker": s.digilocker_mode}
+    out["ai_check"] = provider_status(request.headers.get("x-vercel-oidc-token"))
     if s.is_production:
         out["problems"] = s.production_problems()
     try:

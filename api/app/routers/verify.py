@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlencode
 
 import httpx
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy import delete, select
@@ -27,15 +27,11 @@ from ..db import get_db
 from ..models import DigilockerSession, Document, User
 from ..realtime import notify
 from ..schemas import ReviewIn, document_out, user_private
+from ..screening import KIND_NAMES as KINDS
+from ..screening import screen, screening_out
 
 router = APIRouter()
 
-KINDS = {
-    "driving_licence": "Driving licence",
-    "vehicle_rc": "Vehicle RC",
-    "insurance": "Bike insurance",
-    "college_id": "College ID",
-}
 DIGILOCKER_KINDS = ("driving_licence", "vehicle_rc", "insurance")
 # DigiLocker document type codes for the issued documents we accept
 DOCTYPES = {"DRVLC": "driving_licence", "RVCER": "vehicle_rc", "INSPL": "insurance", "MIPOL": "insurance"}
@@ -46,6 +42,13 @@ TYPES = {"application/pdf": ".pdf", "image/jpeg": ".jpg", "image/png": ".png", "
 def _mask(number: str) -> str:
     n = "".join(ch for ch in number.upper() if ch.isalnum())
     return ("•••• " + n[-4:]) if len(n) > 4 else n
+
+
+def _last4(masked_or_number: str) -> str:
+    return "".join(ch for ch in masked_or_number.upper() if ch.isalnum())[-4:]
+
+
+VERDICT_NOTE = {"looks_good": "AI check: looks good", "needs_attention": "AI check: needs a closer look", "reject_suggested": "AI check: likely a problem"}
 
 
 async def _upsert(db: AsyncSession, user: User, kind: str, **fields) -> Document:
@@ -65,6 +68,7 @@ async def status(user: User = Depends(current_user)):
     s = get_settings()
     return {
         "digilocker_mode": s.digilocker_mode,
+        "ai_check": s.screening_provider != "off",
         "documents": [document_out(d) for d in user.documents],
         "kinds": KINDS,
         "user": user_private(user),
@@ -182,6 +186,7 @@ async def digilocker_callback(body: CallbackIn, user: User = Depends(current_use
 
 @router.post("/verify/upload")
 async def upload(
+    request: Request,
     kind: str = Form(...),
     number: str = Form(default="", max_length=40),
     file: UploadFile = File(...),
@@ -201,9 +206,15 @@ async def upload(
         db, user, kind, source="upload", status="pending", number_masked=_mask(number), issuer="",
         valid_till=None, digilocker_uri="", review_note="", file_path=ref,
     )
+    await db.flush()
+    # Claude takes a first look (if switched on); the admin still decides.
+    check = await screen(db, doc, user, typed_last4=_last4(number), oidc_token=request.headers.get("x-vercel-oidc-token"))
+    body = f"{KINDS[kind]} from {user.name or user.email}"
+    if check and check.status == "done" and check.verdict in VERDICT_NOTE:
+        body += f" · {VERDICT_NOTE[check.verdict]}"
     admins = (await db.scalars(select(User.id).where(User.is_admin.is_(True)))).all()
     for a in admins:
-        await notify(db, a, "review", "A document needs review", f"{KINDS[kind]} from {user.name or user.email}", "/app/admin")
+        await notify(db, a, "review", "A document needs review", body, "/app/admin")
     await db.commit()
     await db.refresh(user)
     return {"document": document_out(doc), "user": user_private(user)}
@@ -228,7 +239,28 @@ async def review_queue(status: str = "pending", admin: User = Depends(admin_user
             select(Document).options(selectinload(Document.user)).where(Document.status == status).order_by(Document.created_at).limit(100)
         )
     ).all()
-    return [{**document_out(d), "user": {"id": d.user.id, "name": d.user.name, "email": d.user.email, "phone": d.user.phone}} for d in rows]
+    return [_queued(d) for d in rows]
+
+
+def _queued(d: Document) -> dict:
+    u = d.user
+    return {
+        **document_out(d),
+        "user": {"id": u.id, "name": u.name, "email": u.email, "phone": u.phone, "plate": u.vehicle.plate if u.vehicle else ""},
+        "screening": screening_out(d, for_admin=True),
+    }
+
+
+@router.post("/admin/documents/{doc_id}/screen")
+async def rescreen(doc_id: str, request: Request, admin: User = Depends(admin_user), db: AsyncSession = Depends(get_db)):
+    doc = await db.scalar(select(Document).options(selectinload(Document.user)).where(Document.id == doc_id))
+    if not doc or not doc.file_path:
+        raise HTTPException(404, "Document not found.")
+    row = await screen(db, doc, doc.user, typed_last4=_last4(doc.number_masked), oidc_token=request.headers.get("x-vercel-oidc-token"), by_admin=True)
+    if row is None:
+        raise HTTPException(400, "The AI check is off. See DEPLOY.md to switch it on.")
+    await db.commit()
+    return _queued(doc)
 
 
 @router.post("/admin/documents/{doc_id}/review")

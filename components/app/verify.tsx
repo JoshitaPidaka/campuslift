@@ -22,6 +22,7 @@ import { Field, PageTitle, Panel, Skeleton, Spinner, TextInput } from "./kit";
 
 type Status = {
   digilocker_mode: "off" | "sandbox" | "live";
+  ai_check: boolean;
   documents: Doc[];
   kinds: Record<string, string>;
   user: Me;
@@ -150,10 +151,15 @@ export function VerifyScreen() {
     form.set("number", upNumber);
     form.set("file", file);
     try {
-      await api("/verify/upload", { form });
-      toast.success("Uploaded", {
-        description: "Our team checks it, usually within a day.",
-      });
+      const { document: d } = await api<{ document: Doc }>("/verify/upload", { form });
+      if (d.check && d.check.verdict !== "looks_good" && d.check.message)
+        toast.warning("Uploaded, but take a look", { description: d.check.message, duration: 10000 });
+      else
+        toast.success("Uploaded", {
+          description: d.check?.verdict === "looks_good"
+            ? "The first check passed. Our team confirms it next, usually within a day."
+            : "Our team checks it, usually within a day.",
+        });
       setUpNumber("");
       await load();
     } catch (e) {
@@ -201,7 +207,7 @@ export function VerifyScreen() {
           : "Drivers verify their licence and RC before offering a ride. Upload a clear photo or PDF of each and our team checks them, usually within a day."}
       </PageTitle>
 
-      <div className="grid gap-6">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
         {digilocker && (
           <motion.div
             initial={{ opacity: 0, y: 12 }}
@@ -276,6 +282,20 @@ export function VerifyScreen() {
                         {d.review_note}
                       </p>
                     )}
+                    {d?.status === "pending" &&
+                      d.check?.verdict === "looks_good" && (
+                        <p className="mt-1 text-sm text-porcelain/50">
+                          First check passed. Our team confirms it next.
+                        </p>
+                      )}
+                    {d?.status === "pending" &&
+                      d.check &&
+                      d.check.verdict !== "looks_good" &&
+                      d.check.message && (
+                        <p className="mt-1 text-sm text-[#e3c28f]">
+                          {d.check.message} You can upload a new one below.
+                        </p>
+                      )}
                   </div>
                   <DocState d={d} />
                 </li>
@@ -284,7 +304,7 @@ export function VerifyScreen() {
           </ul>
         </Panel>
 
-        <div className="grid gap-6 md:grid-cols-2">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-2">
           <Panel>
             <h2 className="flex items-center gap-2 text-lg">
               <FileUp className="size-5 text-mauve" aria-hidden />{" "}
@@ -294,6 +314,8 @@ export function VerifyScreen() {
               {digilocker
                 ? "For a college ID, or if DigiLocker doesn't have your document. Our team checks it."
                 : "Licence and RC to offer rides; a college ID for the student badge. Our team checks each one."}
+              {st.ai_check &&
+                " An automatic check reads it first, so you hear about a blurry photo or the wrong document straight away."}
             </p>
             <div className="mt-5 grid gap-4">
               <Field label="Document" htmlFor="kind">
@@ -337,6 +359,7 @@ export function VerifyScreen() {
                 variant="outline"
                 size="lg"
                 className={cn(
+                  "h-auto min-h-12 py-3 text-center whitespace-normal",
                   busy === "upload" && "pointer-events-none opacity-60",
                 )}
               >
@@ -346,7 +369,11 @@ export function VerifyScreen() {
                   ) : (
                     <FileUp className="size-4" aria-hidden />
                   )}{" "}
-                  Choose file (PDF or photo, up to 4 MB)
+                  {busy === "upload"
+                    ? st.ai_check
+                      ? "Uploading and checking…"
+                      : "Uploading…"
+                    : "Choose file (PDF or photo, up to 4 MB)"}
                 </label>
               </Button>
             </div>

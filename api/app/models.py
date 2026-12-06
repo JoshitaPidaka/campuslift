@@ -83,6 +83,24 @@ class Document(Base):
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     user: Mapped[User] = relationship(back_populates="documents")
+    screening: Mapped["DocumentScreening | None"] = relationship(lazy="selectin", uselist=False, cascade="all, delete-orphan")
+
+
+class DocumentScreening(Base):
+    """Claude's first look at an uploaded document. Advice for the admin, never a decision."""
+
+    __tablename__ = "document_screenings"
+
+    document_id: Mapped[str] = mapped_column(ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True)
+    file_path: Mapped[str] = mapped_column(String(300), default="")  # the upload this result is about
+    status: Mapped[str] = mapped_column(String(20), default="done")  # done | failed | skipped
+    verdict: Mapped[str] = mapped_column(String(30), default="")  # looks_good | needs_attention | reject_suggested
+    result: Mapped[dict] = mapped_column(JSON, default=dict)
+    model: Mapped[str] = mapped_column(String(60), default="")
+    error: Mapped[str] = mapped_column(String(300), default="")
+    runs: Mapped[int] = mapped_column(Integer, default=0)  # runs on `runs_day`, for the daily limits
+    runs_day: Mapped[date | None] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
 class Trip(Base):

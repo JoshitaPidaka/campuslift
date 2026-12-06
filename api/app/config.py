@@ -58,6 +58,16 @@ class Settings(BaseSettings):
     # Where uploaded documents go. "auto": Supabase Storage when the service key is set, else the
     # database on a server without a disk of its own (Vercel, production), else storage_dir.
     storage: Literal["auto", "local", "db", "supabase"] = "auto"
+
+    # Claude takes a first look at each uploaded document; an admin still decides. "auto": the
+    # Anthropic API when CL_ANTHROPIC_API_KEY is set, else off. "gateway": Vercel AI Gateway, paid
+    # from the team's AI Gateway credits; on Vercel the project's own OIDC token signs in.
+    screening: Literal["auto", "off", "anthropic", "gateway"] = "auto"
+    anthropic_api_key: str = ""
+    screening_model: str = ""  # empty: Claude Opus 5.5 under the provider's own name for it
+    screening_runs_per_document: int = 5  # a day, so a student re-uploading can't run up the bill
+    screening_runs_per_day: int = 200  # across everyone
+
     storage_dir: str = "storage"
     cors_origins: str = "http://localhost:3000"
     seed_demo: bool = True
@@ -85,6 +95,12 @@ class Settings(BaseSettings):
         if not self.admin_list:
             problems.append("set CL_ADMIN_EMAILS so someone can review documents")
         return problems
+
+    @property
+    def screening_provider(self) -> Literal["off", "anthropic", "gateway"]:
+        if self.screening == "auto":
+            return "anthropic" if self.anthropic_api_key else "off"
+        return self.screening
 
     @property
     def admin_list(self) -> set[str]:

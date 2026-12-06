@@ -175,6 +175,32 @@ export interface Doc {
   review_note: string;
   created_at: string;
   has_file: boolean;
+  /** Claude's first look, while the document waits for an admin. */
+  check: { verdict: Verdict; message: string } | null;
+}
+
+export type Verdict = "looks_good" | "needs_attention" | "reject_suggested";
+
+/** What the admin sees from the AI check. Advice only: the admin decides. */
+export interface Screening {
+  status: "done" | "failed" | "skipped";
+  verdict: Verdict | "";
+  summary: string;
+  suggested_note: string;
+  document_type: string;
+  extracted: Partial<{
+    name: string;
+    number_last4: string;
+    valid_till: string;
+    issuer: string;
+    vehicle_classes: string[];
+    registration_number: string;
+    vehicle: string;
+  }>;
+  checks: { check: string; result: "pass" | "fail" | "unclear"; note: string }[];
+  error: string;
+  model: string;
+  at: string;
 }
 
 export interface LiveLocation {

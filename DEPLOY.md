@@ -74,6 +74,27 @@ Then `vercel deploy --prod`. Open `https://campuslift-api.vercel.app/api/health`
 Uploaded licences and RCs are stored in the database. To use Supabase Storage instead, also set
 `CL_SUPABASE_SERVICE_KEY` (the `service_role` key).
 
+### AI check of uploaded documents (optional)
+
+Claude reads each uploaded licence, RC, insurance or college ID first. It tells the student at once
+about a blurry photo or the wrong document, and leaves you a summary, the fields it read and a
+pass/fail list in `/app/admin`. It never approves or rejects anything: you still decide. Until it is
+switched on, uploads go straight to your review as before.
+
+Pick one way to pay for it (Claude isn't in AI Gateway's free tier):
+
+- **Vercel AI Gateway** (no key to copy): Vercel → **AI Gateway** → add credits. Then on
+  `campuslift-api` set `CL_SCREENING` = `gateway` and redeploy. The API signs in with the project's
+  own OIDC token. `/api/health` then shows `"ai_check": {"provider": "gateway", "auth": "oidc"}`.
+- **Anthropic API key**: create a key at platform.claude.com, then on `campuslift-api` set
+  `CL_ANTHROPIC_API_KEY` (mark it Sensitive) and redeploy.
+
+It uses Claude Opus 5.5: roughly 3 to 7 US cents a document. `CL_SCREENING_MODEL` can name a
+cheaper Claude model instead (`anthropic/claude-haiku-5.5` on the gateway, `claude-haiku-5-5` with a
+key; well under a cent each). Each document is checked at most 5 times a day and 200 checks a day in
+total (`CL_SCREENING_RUNS_PER_DOCUMENT`, `CL_SCREENING_RUNS_PER_DAY`); **Run again** in the admin
+page ignores the limits. Set `CL_SCREENING=off` to stop it.
+
 ## 3. Vercel: the website
 
 From the project root:

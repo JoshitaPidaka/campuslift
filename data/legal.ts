@@ -4,7 +4,7 @@
  */
 export type Policy = { title: string; intro: string; sections: { h: string; p: string[] }[] };
 
-export const UPDATED = "5 December 2026";
+export const UPDATED = "6 December 2026";
 
 export const policies: Record<string, Policy> = {
   terms: {
@@ -32,7 +32,7 @@ export const policies: Record<string, Policy> = {
     intro: "What we collect, why we collect it, and who sees it.",
     sections: [
       { h: "What we collect", p: ["Your email, name, mobile number, programme and emergency contact.", "Documents you upload to verify yourself, which only our review team can open. If you verify through DigiLocker, we receive only the document type, issuer, a masked number and validity.", "Trips you publish or book, and your live location only while you choose to share it during a ride."] },
-      { h: "Who sees what", p: ["Other users see your first name, programme, bike and verification badges.", "Your mobile number is shared only with the other person on a confirmed ride.", "Our review team sees uploaded documents to verify them."] },
+      { h: "Who sees what", p: ["Other users see your first name, programme, bike and verification badges.", "Your mobile number is shared only with the other person on a confirmed ride.", "Our review team sees uploaded documents to verify them.", "Before our team looks, an AI model (Claude, made by Anthropic) reads each upload, so we can tell you straight away about a blurry photo or the wrong document. It only gives our team notes; a person makes every decision. The document is sent to the AI service only for this check, and the service does not use it to train its models."] },
       { h: "How long we keep it", p: ["Ride history is kept for 12 months for safety reports, then deleted. You can ask us to delete your account at any time."] },
     ],
   },
