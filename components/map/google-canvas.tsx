@@ -147,6 +147,15 @@ export function GoogleCanvas({
         g.maps.event.addListenerOnce(map, "tilesloaded", () => !cancelled && setReady(true));
         // Some browsers never report tiles as loaded when the map starts hidden
         setTimeout(() => !cancelled && setReady(true), 2500);
+        // Google draws its own error panel into a map it won't serve; use the free map instead
+        const check = setInterval(() => {
+          if (cancelled) return clearInterval(check);
+          if (el.current?.querySelector(".gm-err-container")) {
+            clearInterval(check);
+            fallBack("Google could not show the map");
+          }
+        }, 1000);
+        setTimeout(() => clearInterval(check), 15000);
       })
       .catch((e) => {
         if (!cancelled) fallBack(String(e?.message ?? e));

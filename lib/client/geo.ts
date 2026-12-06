@@ -79,6 +79,20 @@ export function initMaps() {
   });
 }
 
+/**
+ * Google reports a map it won't serve (billing off, an API not enabled, the site not on the key's
+ * list) only as a console error, and gm_authFailure doesn't fire for all of them. Watch for those
+ * errors so the free map takes over instead of a greyed-out Google one.
+ */
+function watchMapErrors() {
+  const original = console.error;
+  console.error = (...args: unknown[]) => {
+    const text = String(args[0] ?? "");
+    if (text.includes("Google Maps JavaScript API error")) fallBack(text.split("\n")[0]);
+    original.apply(console, args);
+  };
+}
+
 /** Load the Maps JavaScript API once. Rejects when there is no key or the script can't load. */
 export function loadGoogle(): Promise<typeof google> {
   googleP ??= googleKey().then(
@@ -89,6 +103,7 @@ export function loadGoogle(): Promise<typeof google> {
         const w = window as unknown as Record<string, unknown>;
         // Google calls this when the key is wrong, restricted elsewhere, or billing is off
         w.gm_authFailure = () => fallBack("Google refused the key");
+        watchMapErrors();
         w.__clMapsReady = () => resolve(window.google);
         const s = document.createElement("script");
         s.src =
@@ -250,16 +265,10 @@ async function googleReverse(lat: number, lng: number): Promise<Place> {
   const { Geocoder } = (await g.maps.importLibrary("geocoding")) as google.maps.GeocodingLibrary;
   const geocoder = new Geocoder();
   const location = { lat, lng };
-  let res: google.maps.GeocoderResponse;
   meter("geocode");
-  try {
-    // Landmark descriptions ("Near Benz Circle") are available across India at no extra cost
-    res = await geocoder.geocode({ location, language: "en", region: "in", extraComputations: ["ADDRESS_DESCRIPTORS" as google.maps.ExtraGeocodeComputationString] });
-  } catch (e) {
-    if (isRefusal(e)) throw e;
-    meter("geocode");
-    res = await geocoder.geocode({ location, language: "en", region: "in" });
-  }
+  // Landmark hints ("Near Benz Circle") need Google's beta channel, so they are not asked for;
+  // describeSpot uses them if the stable version ever includes them.
+  const res = await geocoder.geocode({ location, language: "en", region: "in" });
   return describeSpot(location, res.results, res.address_descriptor);
 }
 
