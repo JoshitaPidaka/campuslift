@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import geo
 from ..auth import current_user
+from ..config import get_settings
 from ..common import (
     PRESET_PLACES,
     add_minutes,
@@ -40,6 +41,13 @@ PIN_SNAP_KM = 0.6  # a pickup pin must sit on, or right next to, the chosen road
 
 
 # ---------- places and routes ----------
+
+
+@router.get("/geo/config")
+async def geo_config():
+    """The Google Maps browser key, when one is set. It is public by design: Google limits it to
+    the website's own address, so it can't be used from anywhere else."""
+    return {"google_maps_key": get_settings().google_maps_key.strip()}
 
 
 @router.get("/geo/places")

@@ -166,6 +166,7 @@ export const policies: Record<string, Policy> = {
           "Your mobile number is shared only with the other person on a confirmed ride.",
           "Our review team sees uploaded documents to verify them.",
           "Before our team looks, an AI model (currently Llama, made by Meta, run on Cloudflare's Workers AI) reads each upload, so we can tell you straight away about a blurry photo or the wrong document. It only gives our team notes; a person makes every decision. The document is sent to the AI service only for this check, and the service does not use it to train its models.",
+          "Maps and place search run on Google Maps (or, as a backup, the free OpenStreetMap services). When you search for a place or tap “Use my current location”, what you typed or that spot's coordinates go to the map service so it can find or name the place. Your name and account details are not sent with it.",
           "To confirm a driving licence or vehicle RC, our team looks up its number on Parivahan, the Government of India's transport site. Once we have decided, we keep only the last four characters of the number and delete your date of birth from our notes.",
           "We share information with the police or other authorities only when the law requires it or someone's safety is at risk.",
         ],

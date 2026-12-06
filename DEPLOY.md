@@ -74,6 +74,36 @@ Then `vercel deploy --prod`. Open `https://campuslift-api.vercel.app/api/health`
 Uploaded licences and RCs are stored in the database. To use Supabase Storage instead, also set
 `CL_SUPABASE_SERVICE_KEY` (the `service_role` key).
 
+### Google Maps: accurate place search (recommended)
+
+Without a key, place search and the name shown for "Use my current location" come from
+OpenStreetMap, which misses many shops, colleges and landmarks around Vijayawada and Guntur. With a
+Google Maps key, search, location names and every map in the app use Google. (Google's terms don't
+allow its places on another company's map, so the maps switch too.)
+
+1. [console.cloud.google.com](https://console.cloud.google.com) → create a project, e.g. `campuslift`
+   → **Billing** → link a billing account. Google asks for a card, but each service has a free
+   monthly allowance in India, which a campus app stays well inside.
+2. **APIs & Services → Library** → enable **Maps JavaScript API**, **Places API (New)** and
+   **Geocoding API**.
+3. **Google Maps Platform → Keys & Credentials → Create credentials → API key**, then edit the key:
+   - **Application restrictions → Websites**: `https://campuslift-weld.vercel.app/*`,
+     `http://localhost:3000/*`, and later your own domain (`https://yourname.com/*`,
+     `https://www.yourname.com/*`).
+   - **API restrictions → Restrict key**: the three APIs above.
+4. Put a ceiling on cost: **APIs & Services → (each API) → Quotas** → lower the requests-per-day
+   limits (for example 1,000 a day each). Quotas stop usage; a **Billing → Budgets & alerts** budget
+   (say ₹500) only emails you.
+5. **Vercel → campuslift-api → Settings → Environment Variables** → `CL_GOOGLE_MAPS_KEY` = the key,
+   for Production → redeploy the API.
+
+Check: open **Find a ride**. The map shows the Google logo in its corner, and searching "Benz
+Circle" lists Google results with "Results from Google Maps" under them.
+
+This key is a browser key: it is visible in the page by design, and the website restriction is what
+stops anyone else using it. If Google refuses it (a missing restriction, billing off, an API not
+enabled) the app quietly goes back to the free maps, so nothing breaks.
+
 ### AI check of uploaded documents (optional)
 
 An AI model reads each uploaded licence, RC, insurance or college ID first. It tells the student at
@@ -183,7 +213,8 @@ Then `vercel deploy --prod`.
 - Bought it on Vercel? Nothing more to do.
 - Bought it elsewhere? At your registrar, add an `A` record for `@` → `76.76.21.21` and a `CNAME` for `www` → `cname.vercel-dns.com`.
 
-Nothing else changes: the API stays behind the website's `/api`.
+Nothing else changes: the API stays behind the website's `/api`. If you use a Google Maps key, add
+the new domain to the key's website list.
 
 ## 5. Check it
 

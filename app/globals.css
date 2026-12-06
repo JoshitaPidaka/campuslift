@@ -431,6 +431,33 @@ html.reduce-motion *::after {
     animation: none;
   }
 }
+/* Google map: our HTML markers sit centred on their point; controls follow the theme */
+.cl-gm-marker {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+.cl-gmap .gm-bundled-control .gmnoprint > div {
+  overflow: hidden;
+  background: var(--color-navy-2) !important;
+  border-radius: 12px !important;
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-porcelain) 8%, transparent) !important;
+}
+.cl-gmap .gm-bundled-control button.gm-control-active {
+  background: var(--color-navy-2) !important;
+}
+.cl-gmap .gm-bundled-control .gmnoprint > div > div {
+  background: color-mix(in oklab, var(--color-porcelain) 8%, transparent) !important;
+}
+.cl-gmap .gm-bundled-control button img {
+  filter: invert(0.92);
+}
+html.light .cl-gmap .gm-bundled-control button img {
+  filter: none;
+}
+.cl-gmap .gm-style-cc,
+.cl-gmap .gm-style-cc a {
+  font-family: var(--font-sign) !important;
+}
 .maplibregl-ctrl-group {
   background: var(--color-navy-2) !important;
   border-radius: 12px !important;

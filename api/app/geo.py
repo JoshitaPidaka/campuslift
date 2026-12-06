@@ -1,7 +1,8 @@
-"""Place search and routing behind one interface.
+"""Place search and routing on the free stack (Nominatim + OSRM).
 
-The free stack (Nominatim + OSRM) is used now. A Google provider can implement the same
-three functions (search, reverse, routes) and be switched on in config without touching the app.
+With a Google Maps key (CL_GOOGLE_MAPS_KEY) the website searches and names places with Google in
+the browser instead, and these search and reverse functions are only its fallback. Routes always
+come from here.
 """
 
 import asyncio
@@ -69,14 +70,46 @@ async def search(q: str) -> list[dict]:
     return _store(key, [_short(i) for i in data])
 
 
+def _spot(item: dict, lat: float, lng: float) -> dict:
+    """Name a point the way people give directions: the building or landmark it is at, else the
+    road, then the neighbourhood. At zoom 18 Nominatim answers with the object the point is in or
+    right beside. The point itself is kept as given, since it is the accurate part."""
+    addr = item.get("address", {})
+    area = (
+        addr.get("neighbourhood")
+        or addr.get("suburb")
+        or addr.get("quarter")
+        or addr.get("hamlet")
+        or addr.get("village")
+        or addr.get("town")
+        or addr.get("city")
+        or addr.get("county")
+        or ""
+    )
+    town = addr.get("city") or addr.get("town") or addr.get("village") or ""
+    name = (item.get("name") or "").strip()
+    if name.replace("-", "").replace("/", "").replace(" ", "").isdigit():
+        name = ""  # a door number on its own says nothing
+    road = addr.get("road", "")
+    head = name or road or area or town or f"{lat:.5f}, {lng:.5f}"
+    tail = next((x for x in (area, town) if x and x != head), "")
+    return {
+        "label": f"{head}, {tail}" if tail else head,
+        "detail": item.get("display_name", "").removesuffix(", India"),
+        "lat": lat,
+        "lng": lng,
+    }
+
+
 async def reverse(lat: float, lng: float) -> dict:
     key = f"r:{lat:.4f},{lng:.4f}"
     if (hit := _cached(key)) is not None:
-        return hit
-    data = await _nominatim("reverse", {"lat": lat, "lon": lng, "zoom": 16, "addressdetails": 1})
+        return {**hit, "lat": lat, "lng": lng}
+    # zoom 18 asks for the building or road at the spot, not the suburb around it
+    data = await _nominatim("reverse", {"lat": lat, "lon": lng, "zoom": 18, "addressdetails": 1})
     if "lat" not in data:
-        return {"label": f"{lat:.4f}, {lng:.4f}", "detail": "", "lat": lat, "lng": lng}
-    return _store(key, _short(data))
+        return {"label": "Dropped pin", "detail": f"{lat:.5f}, {lng:.5f}", "lat": lat, "lng": lng}
+    return _store(key, _spot(data, lat, lng))
 
 
 def haversine_km(a_lat: float, a_lng: float, b_lat: float, b_lng: float) -> float:

@@ -9,6 +9,7 @@ import { MapView, type MapMarker, type MapRoute } from "@/components/map/map-vie
 import { Button } from "@/components/ui/button";
 import { api, type ApiError } from "@/lib/client/api";
 import { clock, FEATURE_LABEL, isoDate, relDay, repeatLabel } from "@/lib/client/format";
+import { reversePlace } from "@/lib/client/geo";
 import { useSession } from "@/lib/client/session";
 import type { Feature, LngLat, Place, RouteOption, Trip } from "@/lib/client/types";
 import { cn } from "@/lib/utils";
@@ -112,7 +113,7 @@ export function OfferWizard() {
     if (route) setFare(route.suggested_fare);
   }
 
-  // Name the stops one by one (the geocoder allows one lookup a second)
+  // Name the stops one by one (the free geocoder allows one lookup a second)
   useEffect(() => {
     if (!route) return;
     const next = candidatesOn(route, cum, null);
@@ -121,7 +122,7 @@ export function OfferWizard() {
       for (let i = 1; i < next.length && live; i++) {
         let label: string;
         try {
-          label = (await api<Place>(`/geo/reverse?lat=${next[i].lat}&lng=${next[i].lng}`)).label;
+          label = (await reversePlace(next[i].lat, next[i].lng)).label;
         } catch {
           label = `Stop ${i + 1}`;
         }
@@ -155,7 +156,7 @@ export function OfferWizard() {
     const key = `${route.id}-custom-${Date.now()}`;
     setCands((cs) => cs.map((c, i) => (i === nearest ? { key, lat, lng, frac, label: null, on: true } : c)));
     try {
-      const place = await api<Place>(`/geo/reverse?lat=${lat}&lng=${lng}`);
+      const place = await reversePlace(lat, lng);
       setCands((cs) => cs.map((c) => (c.key === key ? { ...c, label: place.label } : c)));
     } catch {
       setCands((cs) => cs.map((c) => (c.key === key ? { ...c, label: "Pin on route" } : c)));

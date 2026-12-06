@@ -3,43 +3,19 @@
 import type { GeoJSONSource, Map as MLMap, Marker } from "maplibre-gl";
 import { useTheme } from "next-themes";
 import { useEffect, useRef, useState } from "react";
+import { initMaps, useMapProvider } from "@/lib/client/geo";
 import { cn } from "@/lib/utils";
 import type { LngLat } from "@/lib/client/types";
+import { GoogleCanvas } from "./google-canvas";
+import { paintMarker, type MapMarker, type MapProps, type MapRoute, type MapTone } from "./map-shared";
+
+export type { MapMarker, MapRoute, MarkerKind } from "./map-shared";
 
 const STYLE_URL = { dark: "https://tiles.openfreemap.org/styles/dark", light: "https://tiles.openfreemap.org/styles/positron" };
 const CENTER: LngLat = [80.53, 16.47]; // between Vijayawada, Mangalagiri and the campus
 
-export type MarkerKind = "origin" | "destination" | "pin" | "pin-active" | "pin-off" | "live" | "me" | "request";
-
-export interface MapMarker {
-  id: string;
-  lat: number;
-  lng: number;
-  kind: MarkerKind;
-  label?: string;
-  index?: number;
-}
-
-export interface MapRoute {
-  id: string;
-  coords: LngLat[];
-  active?: boolean;
-}
-
-interface Props {
-  routes?: MapRoute[];
-  markers?: MapMarker[];
-  /** Change this string to re-frame the map around the current routes and markers */
-  fitKey?: string;
-  onRouteClick?: (id: string) => void;
-  onMarkerClick?: (id: string) => void;
-  onMapClick?: (p: { lat: number; lng: number }) => void;
-  className?: string;
-  padding?: number | { top: number; bottom: number; left: number; right: number };
-  cursor?: "crosshair" | "default";
-}
-
-type Tone = "dark" | "light";
+type Props = MapProps;
+type Tone = MapTone;
 
 /** Recolour the neutral basemaps into the CampusLift palette: navy at night, warm paper by day. */
 const TINT_LIGHT: Record<string, Record<string, string>> = {
@@ -113,21 +89,6 @@ function markerEl(m: MapMarker) {
   return el;
 }
 
-function paintMarker(el: HTMLElement, m: MapMarker) {
-  el.dataset.kind = m.kind;
-  el.setAttribute("aria-label", m.label ?? m.kind);
-  el.innerHTML =
-    m.kind === "pin" || m.kind === "pin-active"
-      ? `<span>${(m.index ?? 0) + 1}</span>`
-      : m.kind === "live"
-        ? `<span class="cl-live-dot"></span>`
-        : m.kind === "origin"
-          ? `<span class="cl-ring"></span>`
-          : m.kind === "destination"
-            ? `<span class="cl-flag"></span>`
-            : `<span></span>`;
-}
-
 const fc = (routes: MapRoute[]) => ({
   type: "FeatureCollection" as const,
   features: routes.map((r) => ({
@@ -137,11 +98,23 @@ const fc = (routes: MapRoute[]) => ({
   })),
 });
 
-/** The map follows the theme; switching theme draws a fresh map in the other palette. */
+/**
+ * The map follows the theme; switching theme draws a fresh map in the other palette. It is a
+ * Google map when a Google Maps key is set (Google's places may only be shown on its own maps),
+ * otherwise the free OpenStreetMap one.
+ */
 export function MapView(props: Props) {
   const { resolvedTheme } = useTheme();
   const tone: Tone = resolvedTheme === "light" ? "light" : "dark";
-  return <MapCanvas key={tone} tone={tone} {...props} />;
+  const provider = useMapProvider((s) => s.provider);
+  useEffect(() => initMaps(), []);
+  if (provider === "google") return <GoogleCanvas key={`g-${tone}`} tone={tone} {...props} />;
+  if (provider === "osm") return <MapCanvas key={tone} tone={tone} {...props} />;
+  return (
+    <div className={cn("relative overflow-hidden bg-navy-2", props.className)}>
+      <div className="absolute inset-0 animate-pulse bg-navy-2" aria-hidden />
+    </div>
+  );
 }
 
 function MapCanvas({

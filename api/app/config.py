@@ -50,7 +50,10 @@ class Settings(BaseSettings):
     digilocker_redirect_uri: str = "http://localhost:3000/verify/digilocker/callback"
     digilocker_base: str = "https://digilocker.meripehchaan.gov.in/public/oauth2"
 
-    # Maps (free stack). Google can replace these behind the same endpoints later.
+    # Maps. With a Google Maps browser key the website searches places, names locations and draws
+    # its maps with Google (in the browser, so the key must be restricted to the site's address).
+    # Without one it uses the free stack below: Nominatim for places, OSRM for routes.
+    google_maps_key: str = ""
     nominatim_url: str = "https://nominatim.openstreetmap.org"
     osrm_url: str = "https://router.project-osrm.org"
     http_user_agent: str = "CampusLift/1.0 (student bike ride sharing)"

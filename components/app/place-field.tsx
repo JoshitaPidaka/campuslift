@@ -4,6 +4,7 @@ import { GraduationCap, LocateFixed, MapPin, Search, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { api } from "@/lib/client/api";
+import { reversePlace, searchPlaces, type PlaceHit } from "@/lib/client/geo";
 import type { Place } from "@/lib/client/types";
 import { cn } from "@/lib/utils";
 import { Spinner } from "./kit";
@@ -36,7 +37,9 @@ export function PlaceField({
   const id = useId();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
-  const [list, setList] = useState<Place[]>([]);
+  const [list, setList] = useState<PlaceHit[]>([]);
+  const [fromGoogle, setFromGoogle] = useState(false);
+  const [picking, setPicking] = useState<string | null>(null);
   const [common, setCommon] = useState<Place[]>([]);
   const [loading, setLoading] = useState(false);
   const [locating, setLocating] = useState(false);
@@ -63,26 +66,43 @@ export function PlaceField({
     const ctl = new AbortController();
     const t = setTimeout(() => {
       setLoading(true);
-      api<Place[]>(`/geo/search?q=${encodeURIComponent(term)}`, { signal: ctl.signal })
+      searchPlaces(term, ctl.signal)
         .then((r) => {
+          if (ctl.signal.aborted) return;
           setList(r);
+          setFromGoogle(r.some((x) => x.source === "google"));
           setErr(r.length ? null : "No match nearby. Try a landmark or area name.");
         })
         .catch((e) => {
           if (e.name !== "AbortError") setErr(e.message);
         })
         .finally(() => setLoading(false));
-    }, 450);
+    }, 350);
     return () => {
       clearTimeout(t);
       ctl.abort();
     };
   }, [q]);
 
-  const shown = q.trim().length >= 3 ? list : common.filter((p) => !q || p.label.toLowerCase().includes(q.toLowerCase()));
+  const searching = q.trim().length >= 3;
+  const shown: (Place & Partial<PlaceHit>)[] = searching
+    ? list
+    : common.filter((p) => !q || p.label.toLowerCase().includes(q.toLowerCase()));
 
-  function choose(p: Place) {
-    onChange(p);
+  async function choose(p: Place & Partial<PlaceHit>) {
+    if (p.resolve) {
+      // A Google result: its exact position is fetched when it is picked
+      setPicking(p.id ?? p.label);
+      try {
+        p = await p.resolve();
+      } catch {
+        setErr("Couldn't open that place. Try another result.");
+        return;
+      } finally {
+        setPicking(null);
+      }
+    }
+    onChange({ label: p.label, detail: p.detail, lat: p.lat, lng: p.lng, campus: p.campus });
     setQ("");
     setOpen(false);
     setCursor(-1);
@@ -96,8 +116,7 @@ export function PlaceField({
       async (pos) => {
         const { latitude: lat, longitude: lng } = pos.coords;
         try {
-          const p = await api<Place>(`/geo/reverse?lat=${lat}&lng=${lng}`);
-          choose({ ...p, lat, lng });
+          choose(await reversePlace(lat, lng));
         } catch {
           choose({ label: "My location", lat, lng });
         } finally {
@@ -196,18 +215,20 @@ export function PlaceField({
               {locating ? <Spinner /> : <LocateFixed className="size-4" aria-hidden />} Use my current location
             </button>
             <ul id={`${id}-list`} role="listbox" className="max-h-72 overflow-y-auto py-1.5">
-              {q.trim().length < 3 && <li className="px-4 pt-2 pb-1 text-xs font-semibold tracking-wide text-porcelain/40 uppercase">Common places</li>}
+              {!searching && <li className="px-4 pt-2 pb-1 text-xs font-semibold tracking-wide text-porcelain/40 uppercase">Common places</li>}
               {shown.map((p, i) => (
-                <li key={`${p.label}-${p.lat}`} role="option" aria-selected={i === cursor}>
+                <li key={p.id ?? `${p.label}-${p.lat}`} role="option" aria-selected={i === cursor}>
                   <button
                     type="button"
                     onClick={() => choose(p)}
                     onMouseEnter={() => setCursor(i)}
                     className={cn("flex w-full items-start gap-3 px-4 py-2.5 text-left", i === cursor && "bg-porcelain/[0.05]")}
                   >
-                    {p.campus ? (
+                    {picking !== null && picking === (p.id ?? p.label) ? (
+                      <Spinner className="mt-0.5 size-4 shrink-0 text-porcelain/50" />
+                    ) : p.campus ? (
                       <GraduationCap className="mt-0.5 size-4 shrink-0 text-mauve" aria-hidden />
-                    ) : q.trim().length >= 3 ? (
+                    ) : searching ? (
                       <Search className="mt-0.5 size-4 shrink-0 text-porcelain/40" aria-hidden />
                     ) : (
                       <MapPin className="mt-0.5 size-4 shrink-0 text-porcelain/40" aria-hidden />
@@ -220,6 +241,11 @@ export function PlaceField({
                 </li>
               ))}
               {err && <li className="px-4 py-3 text-sm text-porcelain/55">{err}</li>}
+              {searching && fromGoogle && list.length > 0 && (
+                <li className="px-4 pt-1.5 pb-2 text-right text-[11px] font-medium text-porcelain/40" aria-hidden>
+                  Results from Google Maps
+                </li>
+              )}
               {q.trim().length > 0 && q.trim().length < 3 && !shown.length && (
                 <li className="px-4 py-3 text-sm text-porcelain/45">Keep typing to search…</li>
               )}
