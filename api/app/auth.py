@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .config import get_settings
 from .db import get_db
-from .models import Document, LoginCode, User
+from .models import LoginCode, User
 
 log = logging.getLogger("campuslift.auth")
 CODE_TTL = timedelta(minutes=10)
@@ -94,25 +94,7 @@ async def get_or_create_user(db: AsyncSession, email: str, subject: str | None =
     elif subject and not user.auth_subject:
         user.auth_subject = subject
         await db.commit()
-    await _student_by_email(db, user)
     return user
-
-
-async def _student_by_email(db: AsyncSession, user: User) -> None:
-    """A login code that reached a college inbox proves the person studies there."""
-    domain = get_settings().student_email_domain.strip().lower()
-    if not domain or not user.email.endswith("@" + domain):
-        return
-    doc = next((d for d in user.documents if d.kind == "college_id"), None)
-    if doc and doc.status == "verified":
-        return
-    if not doc:
-        doc = Document(user_id=user.id, kind="college_id", source="college_email")
-        db.add(doc)
-    doc.source, doc.status, doc.issuer, doc.review_note = "college_email", "verified", domain, ""
-    doc.reviewed_at = datetime.now(timezone.utc)
-    await db.commit()
-    await db.refresh(user)
 
 
 def _supabase_headers() -> dict[str, str]:

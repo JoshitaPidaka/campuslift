@@ -167,7 +167,7 @@ export interface AppNotification {
 export interface Doc {
   id: string;
   kind: string;
-  source: "digilocker" | "upload" | "college_email";
+  source: "digilocker" | "upload";
   status: "pending" | "verified" | "rejected";
   number_masked: string;
   issuer: string;

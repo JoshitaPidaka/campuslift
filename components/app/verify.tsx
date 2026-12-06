@@ -60,7 +60,7 @@ function DocState({ d }: { d?: Doc }) {
     return (
       <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#9cc5a9]">
         <BadgeCheck className="size-4" aria-hidden /> Verified
-        {d.source === "digilocker" ? " via DigiLocker" : d.source === "college_email" ? " by your college email" : ""}
+        {d.source === "digilocker" ? " via DigiLocker" : ""}
       </span>
     );
   if (d.status === "pending")
