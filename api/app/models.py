@@ -318,5 +318,5 @@ class MapUsage(Base):
     __tablename__ = "map_usage"
 
     month: Mapped[str] = mapped_column(String(7), primary_key=True)  # "2026-12", Google's billing month
-    kind: Mapped[str] = mapped_column(String(16), primary_key=True)  # map | autocomplete | place | geocode
+    kind: Mapped[str] = mapped_column(String(16), primary_key=True)  # Google: map, autocomplete, place, geocode; Ola: ola_autocomplete, ola_details, ola_reverse
     count: Mapped[int] = mapped_column(Integer, default=0)

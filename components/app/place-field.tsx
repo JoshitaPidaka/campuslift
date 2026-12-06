@@ -38,7 +38,7 @@ export function PlaceField({
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [list, setList] = useState<PlaceHit[]>([]);
-  const [fromGoogle, setFromGoogle] = useState(false);
+  const [credit, setCredit] = useState<string | null>(null);
   const [picking, setPicking] = useState<string | null>(null);
   const [common, setCommon] = useState<Place[]>([]);
   const [loading, setLoading] = useState(false);
@@ -70,7 +70,7 @@ export function PlaceField({
         .then((r) => {
           if (ctl.signal.aborted) return;
           setList(r);
-          setFromGoogle(r.some((x) => x.source === "google"));
+          setCredit(r.some((x) => x.source === "google") ? "Google Maps" : r.some((x) => x.source === "ola") ? "Ola Maps" : null);
           setErr(r.length ? null : "No match nearby. Try a landmark or area name.");
         })
         .catch((e) => {
@@ -241,9 +241,9 @@ export function PlaceField({
                 </li>
               ))}
               {err && <li className="px-4 py-3 text-sm text-porcelain/55">{err}</li>}
-              {searching && fromGoogle && list.length > 0 && (
+              {searching && credit && list.length > 0 && (
                 <li className="px-4 pt-1.5 pb-2 text-right text-[11px] font-medium text-porcelain/40" aria-hidden>
-                  Results from Google Maps
+                  Results from {credit}
                 </li>
               )}
               {q.trim().length > 0 && q.trim().length < 3 && !shown.length && (

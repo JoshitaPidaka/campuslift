@@ -74,12 +74,38 @@ Then `vercel deploy --prod`. Open `https://campuslift-api.vercel.app/api/health`
 Uploaded licences and RCs are stored in the database. To use Supabase Storage instead, also set
 `CL_SUPABASE_SERVICE_KEY` (the `service_role` key).
 
-### Google Maps: accurate place search (recommended)
+### Ola Maps: accurate place search, no card (recommended)
 
 Without a key, place search and the name shown for "Use my current location" come from
-OpenStreetMap, which misses many shops, colleges and landmarks around Vijayawada and Guntur. With a
-Google Maps key, search, location names and every map in the app use Google. (Google's terms don't
-allow its places on another company's map, so the maps switch too.)
+OpenStreetMap, which misses many shops, colleges and landmarks around Vijayawada and Guntur. With an
+Ola Maps key, the API asks Ola instead. Ola's data is built for Indian addresses and landmarks. The
+maps themselves stay the free OpenFreeMap maps, and routes still come from OSRM.
+
+Ola gives **100,000 free calls a month for each API** and needs no card or prepaid credit while
+usage stays inside that. The API counts its own Ola calls (table `map_usage`, kinds `ola_*`) and
+uses OpenStreetMap for the rest of the month once a kind reaches `CL_OLA_MONTHLY_CAP` (90,000).
+Only signed-in students use Ola, so nobody outside the app can use up the allowance.
+
+1. Open [maps.olakrutrim.com](https://maps.olakrutrim.com) → **Get started** and sign in to Krutrim
+   Cloud (phone or email).
+2. **Ola Maps → Maps Credentials → Create credentials** → copy the **API key**. Leave the domain
+   list empty: the key is used only by the API server and never reaches the browser.
+3. **Vercel → campuslift-api → Settings → Environment Variables** → `CL_OLA_MAPS_KEY` = the key,
+   for Production → redeploy the API.
+
+Check: sign in, open **Find a ride** and search "Benz Circle". The results say "Results from Ola
+Maps" underneath. If Ola refuses the key or is down, search quietly uses OpenStreetMap.
+
+With an Ola key set, Ola is used even when a Google key is also set. To use Google instead, set
+`CL_MAPS_PROVIDER=google`.
+
+### Google Maps: alternative (needs a billing account)
+
+Google has the widest place data, but a new billing account in India must be activated (with a
+card and, for free-trial accounts, a prepayment) before any call works. With Google on, search,
+location names and every map in the app use Google. (Google's terms don't allow its places on
+another company's map, so the maps switch too.) Set `CL_MAPS_PROVIDER=google` if an Ola key is
+also set.
 
 1. [console.cloud.google.com/billing](https://console.cloud.google.com/billing) → create a billing
    account (country India, your details, a card). Google asks for a card, but each service has a

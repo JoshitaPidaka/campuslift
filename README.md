@@ -2,7 +2,7 @@
 
 Shared bike rides for students, made for VIT-AP University, Amaravati.
 
-- `app/`, `components/`, `lib/`: the website (Next.js 16, Tailwind 4, Motion, Google Maps when `CL_GOOGLE_MAPS_KEY` is set, else MapLibre with free OpenFreeMap tiles)
+- `app/`, `components/`, `lib/`: the website (Next.js 16, Tailwind 4, Motion, MapLibre with free OpenFreeMap tiles; place search from Ola Maps when `CL_OLA_MAPS_KEY` is set, else OpenStreetMap; Google Maps optional)
 - `api/`: the backend (FastAPI, async SQLAlchemy and Postgres; works with Supabase or a local Postgres)
 
 ## Run it on your computer

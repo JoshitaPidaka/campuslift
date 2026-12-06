@@ -57,6 +57,15 @@ class Settings(BaseSettings):
     # Google gives 70,000 free a month for each kind of call in India. The website counts its own
     # calls and goes back to the free maps for the rest of the month once a kind reaches this.
     google_monthly_cap: int = 60000
+    # Ola Maps (Krutrim): place search and location names from Ola, called from this server so the
+    # key stays private. Ola gives 100,000 free calls a month for each API and needs no card while
+    # usage stays inside that. The API counts its own Ola calls and uses the free stack for the rest
+    # of the month (India time) once a kind of call reaches ola_monthly_cap.
+    ola_maps_key: str = ""
+    ola_monthly_cap: int = 90000
+    ola_url: str = "https://api.olamaps.io/places/v1"
+    # "auto": Ola when its key is set, else Google when its key is set, else the free stack.
+    maps_provider: Literal["auto", "google", "ola", "free"] = "auto"
     nominatim_url: str = "https://nominatim.openstreetmap.org"
     osrm_url: str = "https://router.project-osrm.org"
     http_user_agent: str = "CampusLift/1.0 (student bike ride sharing)"
@@ -104,6 +113,19 @@ class Settings(BaseSettings):
         if not self.admin_list:
             problems.append("set CL_ADMIN_EMAILS so someone can review documents")
         return problems
+
+    @property
+    def maps(self) -> Literal["google", "ola", "free"]:
+        if self.maps_provider != "auto":
+            return self.maps_provider
+        if self.ola_maps_key.strip():
+            return "ola"
+        return "google" if self.google_maps_key.strip() else "free"
+
+    @property
+    def site_origin(self) -> str:
+        """The public website's address: the first https origin allowed to call the API."""
+        return next((o.strip() for o in self.cors_origins.split(",") if o.strip().startswith("https://")), "")
 
     @property
     def screening_provider(self) -> Literal["off", "anthropic", "gateway", "cloudflare"]:

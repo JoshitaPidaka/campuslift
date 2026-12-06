@@ -3,10 +3,12 @@
 /**
  * Places for the website: search, naming a spot, and which map to draw.
  *
- * With a Google Maps browser key (served by the API at /geo/config) search and naming run on
- * Google in the browser and the maps are Google maps; Google's terms don't allow its places on
- * another company's map, so the two always switch together. Without a key, or if Google refuses
- * the key, everything falls back to the free OpenStreetMap stack behind the API.
+ * Search and naming normally go through the API, which asks Ola Maps when it has an Ola key and
+ * the free OpenStreetMap search otherwise; the maps are free OpenFreeMap maps.
+ * When the API chooses Google instead (it then serves a Google Maps browser key at /geo/config),
+ * search and naming run on Google in the browser and the maps are Google maps; Google's terms don't
+ * allow its places on another company's map, so the two always switch together. If Google refuses
+ * the key, everything falls back to the API.
  */
 import { create } from "zustand";
 import { api } from "./api";
@@ -123,7 +125,8 @@ export function loadGoogle(): Promise<typeof google> {
 // ---------- search ----------
 
 /** A search result. Google results get their coordinates only when picked. */
-export type PlaceHit = Place & { id: string; source: "google" | "osm"; resolve?: () => Promise<Place> };
+export type PlaceHit = Place & { id: string; source: PlaceSource; resolve?: () => Promise<Place> };
+export type PlaceSource = "google" | "ola" | "osm";
 
 let session: google.maps.places.AutocompleteSessionToken | null = null;
 
@@ -174,12 +177,13 @@ async function googleSearch(q: string): Promise<PlaceHit[]> {
   });
 }
 
-async function osmSearch(q: string, signal?: AbortSignal): Promise<PlaceHit[]> {
-  const r = await api<Place[]>(`/geo/search?q=${encodeURIComponent(q)}`, { signal });
-  return r.map((p) => ({ ...p, id: `${p.lat},${p.lng}`, source: "osm" as const }));
+/** The API's search: Ola Maps when it is set up, OpenStreetMap otherwise. */
+async function serverSearch(q: string, signal?: AbortSignal): Promise<PlaceHit[]> {
+  const r = await api<(Place & { source?: PlaceSource })[]>(`/geo/search?q=${encodeURIComponent(q)}`, { signal });
+  return r.map((p) => ({ ...p, id: `${p.lat},${p.lng}`, source: p.source ?? "osm" }));
 }
 
-/** Search places near the campus area. Google first when it is on, the free search otherwise. */
+/** Search places near the campus area. Google first when it is on, the API's search otherwise. */
 export async function searchPlaces(q: string, signal?: AbortSignal): Promise<PlaceHit[]> {
   if ((await mapsReady()) === "google" && !refused.places) {
     try {
@@ -189,7 +193,7 @@ export async function searchPlaces(q: string, signal?: AbortSignal): Promise<Pla
       if (process.env.NODE_ENV !== "production") console.warn("[maps] Google search failed", e);
     }
   }
-  return osmSearch(q, signal);
+  return serverSearch(q, signal);
 }
 
 // ---------- naming a spot ----------

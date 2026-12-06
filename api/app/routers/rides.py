@@ -4,14 +4,14 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import geo
-from ..auth import current_user
+from ..auth import current_user, user_from_token
 from ..config import get_settings
 from ..common import (
     PRESET_PLACES,
@@ -62,7 +62,7 @@ async def geo_config(db: AsyncSession = Depends(get_db)):
     this month's free allowance. The key is public by design: Google limits it to the website's
     own address, so it can't be used from anywhere else."""
     s = get_settings()
-    key = s.google_maps_key.strip()
+    key = s.google_maps_key.strip() if s.maps == "google" else ""
     used_up: list[str] = []
     if key:
         rows = await db.execute(select(MapUsage.kind, MapUsage.count).where(MapUsage.month == _billing_month()))
@@ -95,18 +95,59 @@ async def places():
     return PRESET_PLACES
 
 
-@router.get("/geo/search")
-async def place_search(q: str = Query(min_length=2, max_length=120)):
+def _ola_month() -> str:
+    """Ola bills by calendar month in India time."""
+    return datetime.now(ZoneInfo(get_settings().timezone)).strftime("%Y-%m")
+
+
+async def _signed_in(authorization: str | None = Header(default=None), db: AsyncSession = Depends(get_db)) -> bool:
+    if not authorization or not authorization.lower().startswith("bearer "):
+        return False
     try:
-        return await geo.search(q)
+        await user_from_token(authorization.split(" ", 1)[1], db)
+        return True
+    except Exception:
+        return False
+
+
+def _ola_allowance(signed_in: bool, db: AsyncSession):
+    """Counts each Ola call against this month's cap. Only signed-in students use Ola, so nobody
+    can run the free allowance down from outside the app; everyone else gets the free search."""
+
+    async def allow(kind: str) -> bool:
+        if not signed_in:
+            return False
+        stmt = (
+            pg_insert(MapUsage)
+            .values(month=_ola_month(), kind=f"ola_{kind}", count=1)
+            .on_conflict_do_update(index_elements=[MapUsage.month, MapUsage.kind], set_={"count": MapUsage.count + 1})
+            .returning(MapUsage.count)
+        )
+        n = (await db.execute(stmt)).scalar_one()
+        await db.commit()
+        return n <= get_settings().ola_monthly_cap
+
+    return allow
+
+
+@router.get("/geo/search")
+async def place_search(
+    q: str = Query(min_length=2, max_length=120),
+    signed_in: bool = Depends(_signed_in),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        return await geo.search(q, _ola_allowance(signed_in, db))
     except Exception:
         raise HTTPException(503, "Place search is busy. Try again in a moment.")
 
 
 @router.get("/geo/reverse")
-async def place_reverse(lat: float, lng: float):
+async def place_reverse(
+    lat: float, lng: float, signed_in: bool = Depends(_signed_in), db: AsyncSession = Depends(get_db)
+):
     try:
-        return await geo.reverse(lat, lng)
+        return await geo.reverse(lat, lng, _ola_allowance(signed_in, db))
     except Exception:
         return {"label": "Dropped pin", "detail": f"{lat:.5f}, {lng:.5f}", "lat": lat, "lng": lng}
 
